@@ -234,12 +234,54 @@ When you want real releases, the key is yours to make and keep:
    it and you cannot update that app under the same package name again; Google Play also
    refuses an update signed with a different key. Back it up somewhere you control.
 
+## Rust
+
+`rust/` is a small crate: a library with two functions and their unit tests, holding the
+same greeting the demo page and the server show. `.github/workflows/rust.yml` runs on a push
+that touches `rust/` and does four checks, in this order:
+
+| Check    | Command                                              | What it does                                                 |
+| -------- | ---------------------------------------------------- | ------------------------------------------------------------ |
+| Format   | `cargo fmt --check`                                  | rustfmt's own style, with no config file to argue about      |
+| Lint     | `cargo clippy --locked --all-targets -- -D warnings` | Clippy, every warning an error, which `Cargo.toml` also says |
+| Tests    | `cargo test --locked`                                | the unit tests in `rust/src/lib.rs`                          |
+| Coverage | `cargo llvm-cov --locked --fail-under-lines 100`     | llvm-cov's own counters, failing below 100% of lines         |
+
+The toolchain is `dtolnay/rust-toolchain@stable` with `rustfmt`, `clippy` and
+`llvm-tools-preview`; the last one is what `cargo llvm-cov` counts with. `Swatinem/rust-cache`
+keeps the crate registry and `rust/target` between runs, keyed by the lockfile and the
+toolchain, and the `cargo-llvm-cov` binary is cached by its pinned version (0.9.4), so it is
+built once and restored after that. `Cargo.lock` is committed and every command passes
+`--locked`, so a dependency added without updating the lockfile fails in CI instead of being
+resolved there.
+
+Run the same checks on your machine:
+
+```sh
+cd rust
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo install cargo-llvm-cov --version 0.9.4 --locked   # once
+cargo llvm-cov --locked --fail-under-lines 100
+```
+
+PROOF
+
+Like the Android apps, the Rust job is kept out of `npm run check` and out of the web
+workflow, so a JS-only project never waits on a Rust toolchain. Debug-style only:
+`publish = false` in `Cargo.toml` and no `cargo publish` in any workflow, so nothing here
+reserves a name on crates.io or builds a release. Delete `rust/` and
+`.github/workflows/rust.yml` if you do not want it.
+
 ## What it does not include
 
 - A release build of anything. The Android apps build debug APKs only, with no keystore and
   no signing configured.
 - A deploy for anything but the static site. The APKs are build artifacts, not releases, and
   the container image is built and health-checked in CI but pushed and run nowhere.
+- A published crate. `rust/` is `publish = false`, and no workflow runs `cargo publish` or
+  builds a release binary.
 - A paid host, a registry or a database. The server example keeps nothing between requests.
 - A scan of secrets in files that are neither committed nor staged. The scan reads commits
   and staged changes; a key sitting in an ignored file in your working tree is your own to

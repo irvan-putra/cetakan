@@ -1,0 +1,65 @@
+name: Rust checks
+
+# fmt, clippy, the unit tests and a coverage gate for the crate in rust/, with the build
+# cached. Kept out of the web checks and out of npm run check on purpose, so a JS-only
+# project never waits on a Rust toolchain. Debug-style only: no publishing, no crates.io.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "rust/**"
+      - ".github/workflows/rust.yml"
+  pull_request:
+    paths:
+      - "rust/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Rust (cargo)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+      # rustfmt and clippy are what the first two checks run; llvm-tools-preview is what
+      # cargo-llvm-cov counts with.
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy, llvm-tools-preview
+      # The registry, the git dependencies and rust/target, kept between runs and keyed by
+      # the lockfile and the toolchain. The binaries in ~/.cargo/bin are left to the cache
+      # below, so one place owns the coverage tool.
+      - name: Cache the build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust -> target
+          cache-bin: false
+      # cargo-llvm-cov is a cargo subcommand, not part of the toolchain: built once, then
+      # cached by its pinned version.
+      - name: Cache cargo-llvm-cov
+        id: llvm-cov
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/cargo-llvm-cov
+          key: cargo-llvm-cov-${{ runner.os }}-0.9.4
+      - name: Install cargo-llvm-cov
+        if: steps.llvm-cov.outputs.cache-hit != 'true'
+        run: cargo install cargo-llvm-cov --version 0.9.4 --locked
+      - name: Format
+        working-directory: rust
+        run: cargo fmt --check
+      - name: Clippy
+        working-directory: rust
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Test
+        working-directory: rust
+        run: cargo test --locked
+      - name: Coverage
+        working-directory: rust
+        # Below the threshold cargo-llvm-cov exits 1 and prints only the table, so the
+        # numbers in it are the reason the step went red.
+        run: cargo llvm-cov --locked --fail-under-lines 100 --summary-only

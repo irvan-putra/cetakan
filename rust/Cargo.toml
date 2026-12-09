@@ -1,0 +1,15 @@
+[package]
+name = "cetakan"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+# Debug-style only: this crate is never published anywhere.
+publish = false
+description = "The crate the cetakan template builds, tests and covers in CI."
+license = "MIT"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }

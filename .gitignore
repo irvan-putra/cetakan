@@ -8,3 +8,4 @@ android/**/local.properties
 android/flutter/.dart_tool/
 android/flutter/android/
 android/flutter/pubspec.lock
+rust/target/
