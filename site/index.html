@@ -7,9 +7,33 @@
     <style>
       body {
         font-family: system-ui, sans-serif;
+        line-height: 1.5;
         margin: 0 auto;
-        max-width: 40rem;
+        max-width: 44rem;
         padding: 1rem;
+      }
+      #readme {
+        border-top: 1px solid #d8d4cb;
+        margin-top: 2rem;
+        padding-top: 1rem;
+      }
+      #readme table {
+        border-collapse: collapse;
+        display: block;
+        overflow-x: auto;
+        width: 100%;
+      }
+      #readme td,
+      #readme th {
+        border: 1px solid #d8d4cb;
+        padding: 0.35rem 0.5rem;
+        text-align: left;
+      }
+      #readme code {
+        overflow-wrap: anywhere;
+      }
+      #readme pre {
+        overflow-x: auto;
       }
     </style>
   </head>
@@ -21,6 +45,10 @@
     </p>
     <p id="greeting"></p>
     <p>Add <code>?name=Ani</code> to the address to change the greeting.</p>
+    <section id="readme">
+      <h2>Read the README</h2>
+      <!-- BUILD:README -->
+    </section>
     <script src="app.js"></script>
   </body>
 </html>

@@ -17,6 +17,27 @@ as it ships: [vanipy.com/cetakan](https://vanipy.com/cetakan/)
 5. Check `LICENSE` (MIT, copyright Irvan Putra) and change it if the new repo is not his.
 6. `npm install`, then `npm run check`.
 
+## The demo page
+
+`npm run build` writes the published site to `_site/`: it copies `site/` and renders this
+README into the "Read the README" section of the page, so the demo at
+[vanipy.com/cetakan](https://vanipy.com/cetakan/) always shows the current documentation.
+The page is built once at deploy time, not fetched in the browser, so the README is part of
+the published HTML. The deploy workflow publishes `_site/`, and the table in it scrolls
+sideways on a phone instead of pushing the page wide.
+
+When you start your own project, remove it in three places:
+
+1. `site/index.html`: delete the whole `<section id="readme">` block, marker comment and all.
+2. `package.json`: delete the `build` script, and drop `build` from the list in
+   `tools/check.sh`.
+3. `tools/build_site.js`, its tests in `tools/unit_tests.js`, and the `marked` dev
+   dependency: delete them. In `.github/workflows/pages.yml`, publish `site` instead of
+   `_site` and drop the build step.
+
+Leave the marker comment in place and the build fails on purpose, rather than shipping a
+page with an empty section.
+
 ## What runs
 
 | Check        | Command            | What it does                                                                                                                      |

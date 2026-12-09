@@ -8,6 +8,7 @@ const assert = require("assert"),
   path = require("path"),
   { spawnSync } = require("child_process"),
   boot = require("./bootstrap.js"),
+  buildSite = require("./build_site.js"),
   { test: t } = require("node:test");
 
 const { greeting } = require("../site/app.js");
@@ -281,4 +282,39 @@ t("bootstrap runs as a script", () => {
   );
   assert.strictEqual(r.status, 0);
   assert.strictEqual(r.stdout, "");
+});
+
+// --- tools/build_site.js: the README rendered into the published page ---
+t("build_site renders Markdown and injects it at the marker", () => {
+  assert.match(buildSite.render("**bold**"), /<strong>bold<\/strong>/);
+  const page = buildSite.inject("<p>" + buildSite.MARK + "</p>", "# Hi");
+  assert.match(page, /<h1[^>]*>Hi<\/h1>/);
+  assert.throws(() => buildSite.inject("<p>no marker</p>", "# Hi"), /marker/);
+});
+
+t("build_site copies the site and renders the README into it", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-s-"));
+  const src = path.join(dir, "site"),
+    out = path.join(dir, "_site");
+  fs.mkdirSync(src);
+  fs.writeFileSync(
+    path.join(src, "index.html"),
+    "<body>" + buildSite.MARK + "</body>",
+  );
+  fs.writeFileSync(path.join(src, "app.js"), "// app");
+  const page = buildSite.build(src, out, "# Title");
+  assert.match(fs.readFileSync(page, "utf8"), /<h1[^>]*>Title<\/h1>/);
+  assert.ok(fs.existsSync(path.join(out, "app.js")));
+});
+
+t("build_site runs as a script", () => {
+  const r = spawnSync(
+    process.execPath,
+    [path.join(__dirname, "build_site.js")],
+    {
+      encoding: "utf8",
+    },
+  );
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /built _site/);
 });

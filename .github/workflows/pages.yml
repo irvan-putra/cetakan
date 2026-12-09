@@ -6,6 +6,8 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "tools/build_site.js"
+      - "README.md"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -33,14 +35,18 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: 22
+      - name: Install dev tools
+        run: npm ci
       - name: Run the unit tests
         run: node --test tools/unit_tests.js
+      - name: Build the site (README rendered into the page)
+        run: npm run build
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
-          path: site
+          path: _site
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

@@ -5,7 +5,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 export PATH="$root/.tools/bin:$root/.tools/venv/bin:$PATH"
 node tools/bootstrap.js
-for step in lint format html css markdown types coverage size titles python pytest yaml links secrets; do
+for step in lint format html css markdown types coverage size titles python pytest yaml links secrets build; do
   echo "== $step"
   npm run --silent "$step"
 done
