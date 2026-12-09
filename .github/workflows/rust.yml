@@ -42,7 +42,7 @@ jobs:
       # cached by its pinned version.
       - name: Cache cargo-llvm-cov
         id: llvm-cov
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cargo/bin/cargo-llvm-cov
           key: cargo-llvm-cov-${{ runner.os }}-0.9.4

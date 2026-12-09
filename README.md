@@ -248,12 +248,13 @@ that touches `rust/` and does four checks, in this order:
 | Coverage | `cargo llvm-cov --locked --fail-under-lines 100`     | llvm-cov's own counters, failing below 100% of lines         |
 
 The toolchain is `dtolnay/rust-toolchain@stable` with `rustfmt`, `clippy` and
-`llvm-tools-preview`; the last one is what `cargo llvm-cov` counts with. `Swatinem/rust-cache`
-keeps the crate registry and `rust/target` between runs, keyed by the lockfile and the
-toolchain, and the `cargo-llvm-cov` binary is cached by its pinned version (0.9.4), so it is
-built once and restored after that. `Cargo.lock` is committed and every command passes
-`--locked`, so a dependency added without updating the lockfile fails in CI instead of being
-resolved there.
+`llvm-tools-preview`; the last one is what `cargo llvm-cov` counts with.
+`Swatinem/rust-cache` keeps the crate registry and `rust/target` between runs, keyed by the
+lockfile and the toolchain. The `cargo-llvm-cov` binary is cached by its pinned version
+(0.9.4), so it is built once and restored after that: the second run's log says
+`Cache restored from key: cargo-llvm-cov-Linux-0.9.4` and skips the install. `Cargo.lock` is
+committed and every command passes `--locked`, so a dependency added without updating the
+lockfile fails in CI instead of being resolved there.
 
 Run the same checks on your machine:
 
@@ -266,7 +267,11 @@ cargo install cargo-llvm-cov --version 0.9.4 --locked   # once
 cargo llvm-cov --locked --fail-under-lines 100
 ```
 
-PROOF
+Proof that it fails: a throwaway branch added one public function no test calls. Format,
+clippy and the tests passed, and the coverage step went red:
+[run 48322695425](https://github.com/irvan-putra/cetakan/actions/runs/48322695425), step
+"Coverage", 83.33% of lines with 5 missed against the 100% the gate asks for, exit code 1.
+The branch was deleted afterwards and `main` is green again.
 
 Like the Android apps, the Rust job is kept out of `npm run check` and out of the web
 workflow, so a JS-only project never waits on a Rust toolchain. Debug-style only:
