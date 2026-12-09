@@ -2,6 +2,7 @@
 const js = require("@eslint/js"),
   globals = require("globals");
 module.exports = [
+  { ignores: [".tools/**"] },
   {
     files: ["site/**/*.js"],
     languageOptions: {

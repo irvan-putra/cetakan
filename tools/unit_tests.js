@@ -2,10 +2,12 @@
 // Unit tests for the site script and the tools, no browser. Run: npm run unit
 // Uses node:test. Under `npm run coverage` (c8) every line, branch and function must be hit.
 const assert = require("assert"),
+  httpServer = require("http"),
   fs = require("fs"),
   os = require("os"),
   path = require("path"),
   { spawnSync } = require("child_process"),
+  boot = require("./bootstrap.js"),
   { test: t } = require("node:test");
 
 const { greeting } = require("../site/app.js");
@@ -94,4 +96,189 @@ t("size_budget.js run as a script exits 0 on the real site", () => {
     path.join(__dirname, "size_budget.js"),
   ]);
   assert.strictEqual(r.status, 0);
+});
+
+// --- tools/bootstrap.js: the fetch of gitleaks, lychee and the Python tools ---
+/** @param {string} member */
+const fakeTool = (member) => ({
+  name: "fake",
+  version: "1.0.0",
+  url: "https://example.invalid/fake.tgz",
+  sha256: boot.sha256(Buffer.from("payload")),
+  member: member,
+});
+
+/** @param {string[]} log */
+function fakeRun(log) {
+  return (/** @type {string} */ cmd, /** @type {string[]} */ args) => {
+    log.push([cmd, ...args].join(" "));
+    if (cmd === "tar") {
+      const i = args.indexOf("-C");
+      const member = args[args.length - 1];
+      const file = path.join(args[i + 1], member);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, "binary");
+    }
+    if (cmd === "python3")
+      fs.mkdirSync(args[args.length - 1], { recursive: true });
+    if (path.basename(cmd) === "pip")
+      fs.mkdirSync(path.dirname(cmd), { recursive: true });
+  };
+}
+
+/** @param {string} dir */
+function tmpOpts(dir) {
+  return {
+    root: dir,
+    tools: path.join(dir, ".tools"),
+    bin: path.join(dir, ".tools", "bin"),
+    venv: path.join(dir, ".tools", "venv"),
+    platform: "linux",
+    arch: "x64",
+    say: () => {},
+  };
+}
+
+t("bootstrap sha256 matches the known digest", () =>
+  assert.strictEqual(
+    boot.sha256(Buffer.alloc(0)),
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  ),
+);
+
+t(
+  "bootstrap get reads a body, follows a redirect and rejects a bad status",
+  async () => {
+    const server = httpServer.createServer((req, res) => {
+      if (req.url === "/redirect") {
+        res.writeHead(302, { location: "/body" });
+        return res.end();
+      }
+      if (req.url === "/body") return res.end("hello");
+      res.writeHead(404);
+      res.end("no");
+    });
+    await new Promise((r) => server.listen(0, "127.0.0.1", () => r(undefined)));
+    const port = /** @type {any} */ (server.address()).port;
+    try {
+      assert.strictEqual(
+        (await boot.get("http://127.0.0.1:" + port + "/body")).toString(),
+        "hello",
+      );
+      assert.strictEqual(
+        (await boot.get("http://127.0.0.1:" + port + "/redirect")).toString(),
+        "hello",
+      );
+      await assert.rejects(
+        boot.get("http://127.0.0.1:" + port + "/missing"),
+        /404/,
+      );
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+    await assert.rejects(boot.get("http://127.0.0.1:1/none"), /./);
+    await assert.rejects(boot.get("https://127.0.0.1:1/none"), /./);
+  },
+);
+
+t("bootstrap fetches a pinned binary once", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-b-"));
+  /** @type {string[]} */
+  const log = [];
+  const o = Object.assign(tmpOpts(dir), {
+    get: () => Promise.resolve(Buffer.from("payload")),
+    run: fakeRun(log),
+  });
+  await boot.ensureBinary(fakeTool("pkg/bin"), o);
+  assert.ok(fs.existsSync(path.join(o.bin, "fake")));
+  assert.ok(log[0].startsWith("tar xzf "));
+  const before = log.length;
+  await boot.ensureBinary(fakeTool("pkg/bin"), o);
+  assert.strictEqual(log.length, before);
+});
+
+t("bootstrap refuses a wrong checksum and a foreign platform", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-b-"));
+  const o = Object.assign(tmpOpts(dir), {
+    get: () => Promise.resolve(Buffer.from("tampered")),
+    run: fakeRun([]),
+  });
+  await assert.rejects(boot.ensureBinary(fakeTool("pkg/bin"), o), /checksum/);
+  const other = Object.assign(tmpOpts(dir), { platform: "darwin" });
+  await assert.rejects(
+    boot.ensureBinary(fakeTool("pkg/bin"), other),
+    /linux-x64/,
+  );
+});
+
+t("bootstrap installs the Python tools once", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-b-"));
+  /** @type {string[]} */
+  const log = [];
+  const o = Object.assign(tmpOpts(dir), { run: fakeRun(log) });
+  boot.ensurePython(o);
+  assert.ok(fs.existsSync(path.join(o.venv, ".ready")));
+  assert.ok(log.some((c) => c.includes("venv")));
+  const before = log.length;
+  boot.ensurePython(o);
+  assert.strictEqual(log.length, before);
+});
+
+t(
+  "bootstrap main prepares everything, and the cli reports a failure",
+  async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-b-"));
+    /** @type {string[]} */
+    const log = [];
+    fs.mkdirSync(path.join(dir, ".tools", "bin"), { recursive: true });
+    for (const tool of boot.BINARIES)
+      fs.writeFileSync(path.join(dir, ".tools", "bin", tool.name), "");
+    await boot.main(Object.assign(tmpOpts(dir), { run: fakeRun(log) }));
+    assert.ok(fs.existsSync(path.join(dir, ".tools", "venv", ".ready")));
+    const oldCode = process.exitCode;
+    const oldError = console.error;
+    console.error = () => {};
+    const blocker = path.join(dir, "blocker");
+    fs.writeFileSync(blocker, "not a directory");
+    try {
+      await boot.cli(["--quiet"], {
+        root: dir,
+        tools: path.join(dir, "nope"),
+        bin: path.join(blocker, "bin"),
+        venv: path.join(dir, "v"),
+        run: fakeRun([]),
+      });
+      assert.strictEqual(process.exitCode, 1);
+      await boot.cli([], {
+        root: dir,
+        tools: dir,
+        bin: path.join(blocker, "b2"),
+        venv: dir,
+      });
+      assert.strictEqual(process.exitCode, 1);
+    } finally {
+      console.error = oldError;
+      process.exitCode = oldCode;
+    }
+  },
+);
+
+t("bootstrap runs as a script", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-b-"));
+  fs.mkdirSync(path.join(dir, ".tools", "bin"), { recursive: true });
+  fs.mkdirSync(path.join(dir, ".tools", "venv"), { recursive: true });
+  for (const tool of boot.BINARIES)
+    fs.writeFileSync(path.join(dir, ".tools", "bin", tool.name), "");
+  fs.writeFileSync(path.join(dir, ".tools", "venv", ".ready"), "");
+  const r = spawnSync(
+    process.execPath,
+    [path.join(__dirname, "bootstrap.js"), "--quiet"],
+    {
+      env: Object.assign({}, process.env, { CETAKAN_TOOLS_ROOT: dir }),
+      encoding: "utf8",
+    },
+  );
+  assert.strictEqual(r.status, 0);
+  assert.strictEqual(r.stdout, "");
 });

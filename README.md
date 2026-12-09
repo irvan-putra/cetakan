@@ -36,10 +36,15 @@ as it ships: [vanipy.com/cetakan](https://vanipy.com/cetakan/)
 | Links        | `npm run links`    | lychee on pages and Markdown, fragments included (needs lychee installed)                                                         |
 | Secrets      | `npm run secrets`  | gitleaks with its default rules over the whole git history. Any hit fails the build (needs gitleaks installed)                    |
 
-`npm run check` runs everything except YAML, links and secrets, which need their own
-binaries. The workflow in `.github/workflows/code-checks.yml` runs all of them, and
-`codeql.yml` adds CodeQL code scanning. The deploy workflow `pages.yml` runs the unit
-tests, then publishes `site/`.
+`npm run check` runs every one of them, in that order, with nothing left out. It fetches
+what it needs itself: gitleaks and lychee are pinned to a version and checked against their
+sha256, and the Python tools install into a virtualenv, all inside `.tools/` (gitignored).
+The first run takes a couple of minutes because of the downloads; after that it skips what
+is already there. A single check can be run on its own too (`npm run links`, `npm run
+secrets`): each goes through the same bootstrap, so there is nothing to install by hand.
+The workflow in `.github/workflows/code-checks.yml` runs `npm run check`, and `codeql.yml`
+adds CodeQL code scanning. The deploy workflow `pages.yml` runs the unit tests, then
+publishes `site/`.
 
 ### The secret scan
 

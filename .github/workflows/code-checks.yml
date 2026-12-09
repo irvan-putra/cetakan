@@ -1,8 +1,8 @@
 name: Code checks
 
-# Lint, format, HTML, CSS, Markdown, YAML, Python, types, links, coverage, size budget and
-# a secret scan of the git history.
-# Dev tools install here, never in site/.
+# One command: npm run check. It fetches its own binaries and Python tools into .tools/,
+# then runs lint, format, HTML, CSS, Markdown, types, coverage, size budget, page titles,
+# Python checks, pytest, YAML with actionlint, links and the secret scan.
 on:
   push:
     branches: [main]
@@ -26,47 +26,5 @@ jobs:
           node-version: 22
       - name: Install dev tools
         run: npm ci
-      - name: Lint
-        run: npm run lint
-      - name: Format check
-        run: npm run format
-      - name: HTML check
-        run: npm run html
-      - name: CSS check
-        run: npm run css
-      - name: Markdown check
-        run: npm run markdown
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - name: Install Python check tools
-        run: pip install -r requirements-dev.txt
-      - name: Python check
-        run: npm run python
-      - name: Python tests with 100% coverage
-        run: npm run pytest
-      - name: Page titles
-        run: npm run titles
-      - name: Workflow and YAML check
-        run: npm run yaml
-      - name: Install link checker
-        run: |
-          base=https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2
-          curl -sSL "$base/lychee-x86_64-unknown-linux-musl.tar.gz" | tar xz -C "$RUNNER_TEMP"
-          sudo mv "$RUNNER_TEMP/lychee-x86_64-unknown-linux-musl/lychee" /usr/local/bin/lychee
-      - name: Link check
-        run: npm run links
-      - name: Type check
-        run: npm run types
-      - name: Tests with 100% coverage
-        run: npm run coverage
-      - name: Size budget
-        run: npm run size
-      - name: Install gitleaks
-        run: |
-          base=https://github.com/gitleaks/gitleaks/releases/download/v8.30.1
-          curl -sSL "$base/gitleaks_8.30.1_linux_x64.tar.gz" | tar xz -C "$RUNNER_TEMP" gitleaks
-          sudo mv "$RUNNER_TEMP/gitleaks" /usr/local/bin/gitleaks
-      - name: Secret scan
-        run: npm run secrets
+      - name: Every check
+        run: npm run check
