@@ -1,8 +1,8 @@
 name: Android builds
 
-# Debug APKs for the three demo apps, each uploaded as an artifact. Kept out of the web
-# checks on purpose, so a JS-only user never waits on a Gradle download.
-# Debug builds only: no keystore, no signing secrets, no releases.
+# Unit tests, Android Lint and a debug APK for each demo app, and any of them failing fails
+# the job. Kept out of the web checks on purpose, so a JS-only project never waits on
+# Gradle. Debug builds only: no keystore, no signing secrets, no releases.
 on:
   push:
     paths:
@@ -26,11 +26,20 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # Keeps the Gradle user home between runs: downloaded dependencies, the wrapper and
+      # the build cache, keyed by the Gradle files.
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
-      - name: Build the debug APK
-        run: gradle -p android/java assembleDebug
+      # One Gradle command, so configuration happens once: unit tests, then lint, then the
+      # debug APK. Any failure stops the job.
+      - name: Test, lint and build
+        run: gradle -p android/java testDebugUnitTest lintDebug assembleDebug
+      - name: Show the reports when something fails
+        if: failure()
+        run: |
+          cat android/java/app/build/reports/lint-results-debug.txt 2>/dev/null || true
+          cat android/java/app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         with:
           name: cetakan-java-debug-apk
@@ -47,8 +56,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
-      - name: Build the debug APK
-        run: gradle -p android/kotlin assembleDebug
+      - name: Test, lint and build
+        run: gradle -p android/kotlin testDebugUnitTest lintDebug assembleDebug
+      - name: Show the reports when something fails
+        if: failure()
+        run: |
+          cat android/kotlin/app/build/reports/lint-results-debug.txt 2>/dev/null || true
+          cat android/kotlin/app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         with:
           name: cetakan-kotlin-debug-apk
@@ -66,16 +80,25 @@ jobs:
         with:
           flutter-version: "3.24.5"
           channel: stable
+          cache: true
+      # The packages flutter pub get downloads, kept between runs and keyed by the pubspec.
+      - name: Cache the pub packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ hashFiles('android/flutter/pubspec.yaml') }}
+          restore-keys: pub-${{ runner.os }}-
       - name: Generate the Android host and resolve packages
         working-directory: android/flutter
         run: |
           flutter create --platforms=android --project-name cetakan_flutter .
           flutter pub get
-      - name: Analyze and test
+      - name: Analyze
         working-directory: android/flutter
-        run: |
-          flutter analyze
-          flutter test
+        run: flutter analyze
+      - name: Test
+        working-directory: android/flutter
+        run: flutter test
       - name: Build the debug APK
         working-directory: android/flutter
         run: flutter build apk --debug

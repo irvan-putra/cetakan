@@ -191,11 +191,24 @@ job, not a rule anyone argues about.
 | Kotlin  | `android/kotlin`  | Gradle, the same plugin plus Kotlin 2.0.20  |
 | Flutter | `android/flutter` | `flutter build apk --debug`, Flutter 3.24.5 |
 
-`.github/workflows/android.yml` builds all three on a push that touches `android/`, and
-uploads each APK as a workflow artifact (`cetakan-java-debug-apk`, `cetakan-kotlin-debug-apk`,
-`cetakan-flutter-debug-apk`). They are kept out of `npm run check` and out of the web
-workflow on purpose, so a JS-only project never waits on a Gradle download. Delete
-`android/` if you do not want them.
+`.github/workflows/android.yml` runs on a push that touches `android/` and does two things
+for each app: the checks, then the build. Java and Kotlin run their unit tests
+(`testDebugUnitTest`) and Android Lint (`lintDebug`); Flutter runs `flutter analyze` and
+`flutter test`. Any of them failing fails the job, and the failing job prints the lint and
+test reports. Each APK is uploaded as a workflow artifact (`cetakan-java-debug-apk`,
+`cetakan-kotlin-debug-apk`, `cetakan-flutter-debug-apk`).
+
+They are kept out of `npm run check` and out of the web workflow on purpose, so a JS-only
+project never waits on a Gradle download. Delete `android/` if you do not want them.
+
+Each app runs one Gradle command per job, so the configuration phase happens once. The
+Gradle dependencies, the Gradle build cache and the Flutter pub cache are kept between runs
+(`gradle/actions/setup-gradle` and `actions/cache`), and the Gradle settings are in
+each app's `gradle.properties`: no daemon, build cache on, parallel on.
+
+The tests live in `app/src/test/java/com/example/cetakan/` in each app, and
+`android/flutter/test/` in the Flutter one. Add your own there; a failing test fails the
+build.
 
 The Flutter app commits `pubspec.yaml` and `lib/`, and the workflow generates the Android
 host with `flutter create --platforms=android` before building, so the template does not

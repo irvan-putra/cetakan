@@ -8,6 +8,6 @@ import android.widget.TextView
 class MainActivity : Activity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
-        setContentView(TextView(this).apply { text = "cetakan: Kotlin, built with Gradle" })
+        setContentView(TextView(this).apply { text = Greeting.line() })
     }
 }

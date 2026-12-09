@@ -10,7 +10,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         TextView text = new TextView(this);
-        text.setText("cetakan: Java, built with Gradle");
+        text.setText(Greeting.line());
         setContentView(text);
     }
 }
