@@ -47,15 +47,15 @@ page with an empty section.
 | HTML         | `npm run html`     | html-validate, recommended rules                                                                                                  |
 | CSS          | `npm run css`      | stylelint on the CSS inside the pages and on `.css` files                                                                         |
 | Markdown     | `npm run markdown` | markdownlint                                                                                                                      |
-| YAML         | `npm run yaml`     | yamllint and actionlint on the workflows (needs `pip install -r requirements-dev.txt`)                                            |
+| YAML         | `npm run yaml`     | yamllint and actionlint on the workflows                                                                                          |
 | Types        | `npm run types`    | TypeScript `--checkJs`, strict, on the site scripts and the tools. Types are written as JSDoc comments, so there is no build step |
 | Coverage     | `npm run coverage` | Runs the JavaScript tests under c8 and fails below 100% of lines, branches and functions                                          |
 | Python       | `npm run python`   | ruff (lint and format) and pyright in strict mode on `tools/` and `tests_py/`                                                     |
 | Python tests | `npm run pytest`   | pytest under coverage.py, branch coverage, fails below 100%                                                                       |
 | Page titles  | `npm run titles`   | `tools/check_titles.py`, the demo Python script: every page needs a `<title>`                                                     |
 | Size budget  | `npm run size`     | Fails when a file in `site/` is over its byte budget, or has no budget                                                            |
-| Links        | `npm run links`    | lychee on pages and Markdown, fragments included (needs lychee installed)                                                         |
-| Secrets      | `npm run secrets`  | gitleaks with its default rules over the whole git history. Any hit fails the build (needs gitleaks installed)                    |
+| Links        | `npm run links`    | lychee on pages and Markdown, fragments included                                                                                  |
+| Secrets      | `npm run secrets`  | gitleaks with its default rules over the whole git history. Any hit fails the build                                               |
 
 `npm run check` runs every one of them, in that order, with nothing left out. It fetches
 what it needs itself: gitleaks and lychee are pinned to a version and checked against their

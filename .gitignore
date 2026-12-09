@@ -2,3 +2,9 @@ node_modules/
 coverage/
 .tools/
 _site/
+android/**/build/
+android/**/.gradle/
+android/**/local.properties
+android/flutter/.dart_tool/
+android/flutter/android/
+android/flutter/pubspec.lock
