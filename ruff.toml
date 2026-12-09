@@ -1,0 +1,4 @@
+[lint]
+select = ["E", "F", "I", "UP", "B"]
+# E501 (line length) is off on purpose: line-length limits are bikeshedding. See README.
+ignore = ["E501"]

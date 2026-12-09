@@ -7,13 +7,27 @@ const fs = require("fs"),
 const SITE = path.join(__dirname, "..", "site");
 const CONFIG = path.join(__dirname, "size_budget.json");
 
+/** @typedef {Record<string, number>} Sizes */
+/** @typedef {{ headroom_pct: number, files: Sizes }} Config */
+
+/**
+ * @param {string} dir
+ * @returns {Sizes}
+ */
 function measure(dir) {
+  /** @type {Sizes} */
   const sizes = {};
   for (const f of fs.readdirSync(dir))
     sizes[f] = fs.statSync(path.join(dir, f)).size;
   return sizes;
 }
+/**
+ * @param {Sizes} sizes
+ * @param {{ files: Sizes }} config
+ * @returns {string[]}
+ */
 function check(sizes, config) {
+  /** @type {string[]} */
   const problems = [];
   for (const [f, size] of Object.entries(sizes)) {
     const budget = config.files[f];
@@ -26,12 +40,22 @@ function check(sizes, config) {
     if (!(f in sizes)) problems.push(f + ": budgeted but not in site/");
   return problems;
 }
+/**
+ * @param {Sizes} sizes
+ * @param {Config} config
+ * @returns {Config}
+ */
 function write(sizes, config) {
+  /** @type {Sizes} */
   const files = {};
   for (const [f, size] of Object.entries(sizes))
     files[f] = Math.ceil((size * (100 + config.headroom_pct)) / 100);
   return { headroom_pct: config.headroom_pct, files };
 }
+/**
+ * @param {string[]} argv
+ * @returns {number}
+ */
 function main(argv) {
   const config = JSON.parse(fs.readFileSync(CONFIG, "utf8"));
   const sizes = measure(SITE);

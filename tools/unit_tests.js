@@ -17,15 +17,27 @@ t("greeting without a name", () =>
 );
 
 t("app.js fills the page when a document exists", () => {
+  /** @type {Record<string, { textContent: string }>} */
   const nodes = { greeting: { textContent: "" } };
-  global.document = { getElementById: (id) => nodes[id] };
-  global.location = { search: "?name=Budi" };
+  /** @type {any} */ (global).document = {
+    getElementById: (/** @type {string} */ id) => nodes[id],
+  };
+  /** @type {any} */ (global).location = { search: "?name=Budi" };
   const file = require.resolve("../site/app.js");
   delete require.cache[file];
   require(file);
   assert.strictEqual(nodes.greeting.textContent, "Hello, Budi.");
-  delete global.document;
-  delete global.location;
+  delete (/** @type {any} */ (global).document);
+  delete (/** @type {any} */ (global).location);
+});
+t("app.js does nothing when the page has no greeting element", () => {
+  /** @type {any} */ (global).document = { getElementById: () => null };
+  /** @type {any} */ (global).location = { search: "" };
+  const file = require.resolve("../site/app.js");
+  delete require.cache[file];
+  require(file);
+  delete (/** @type {any} */ (global).document);
+  delete (/** @type {any} */ (global).location);
 });
 t("app.js runs without module.exports in a bare script", () => {
   const src = fs.readFileSync(require.resolve("../site/app.js"), "utf8");
@@ -69,7 +81,7 @@ t("size_budget.main passes on the real site and rewrites on --write", () => {
   try {
     assert.strictEqual(budget.main([]), 0);
     assert.strictEqual(budget.main(["--write"]), 0);
-    fs.writeFileSync(cfg, before.replace('"app.js": 500', '"app.js": 1'));
+    fs.writeFileSync(cfg, before.replace(/"app.js": \d+/, '"app.js": 1'));
     assert.strictEqual(budget.main([]), 1);
   } finally {
     fs.writeFileSync(cfg, before);

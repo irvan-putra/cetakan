@@ -1,45 +1,68 @@
 # cetakan
 
 _Cetakan_ is Indonesian for a mold. This is a GitHub template repository: a tiny static site
-with the checks the other repos here run, already wired up. Make a new repo from it and the
-checks run from the first push.
+with the checks the other repos here run, already wired up, and a demo page that publishes
+to GitHub Pages. Make a new repo from it and the checks run from the first push.
 
 ## Use it
 
 1. On the repo page, press **Use this template**, then **Create a new repository**. Pick a
    name and make it public.
-2. Replace `site/index.html` and `site/app.js` with your own. Keep tests in
-   `tools/unit_tests.js` and run `npm run size -- --write` once your files are in place.
-3. Edit `AI-DECLARATION.md`: put the tools you actually used on the "Tools used" line.
-4. Add a `LICENSE`. The template does not pick one for you.
-5. `npm install`, then `npm run check`.
+2. In the new repo, open Settings, Pages, and set Source to **GitHub Actions**. The demo
+   (and later your site) deploys from `.github/workflows/pages.yml`.
+3. Replace `site/index.html` and `site/app.js` with your own. Keep tests in
+   `tools/unit_tests.js`, then run `npm run size -- --write` once your files are in place.
+4. Edit `AI-DECLARATION.md`: put the tools you actually used on the "Tools used" line.
+5. Check `LICENSE` (MIT, copyright Irvan Putra) and change it if the new repo is not his.
+6. `npm install`, then `npm run check`.
 
 ## What runs
 
-| Check       | Command            | What it does                                                                                             |
-| ----------- | ------------------ | -------------------------------------------------------------------------------------------------------- |
-| Lint        | `npm run lint`     | ESLint, recommended rules, on the site scripts and the tools                                             |
-| Format      | `npm run format`   | Prettier on every file. Nothing is on its ignore list except `node_modules`, `coverage` and the lockfile |
-| HTML        | `npm run html`     | html-validate, recommended rules                                                                         |
-| CSS         | `npm run css`      | stylelint on the CSS inside the pages and on `.css` files                                                |
-| Markdown    | `npm run markdown` | markdownlint. Line length is not limited                                                                 |
-| YAML        | `npm run yaml`     | yamllint and actionlint on the workflows (needs `pip install -r requirements-dev.txt`)                   |
-| Links       | `npm run links`    | lychee on pages and Markdown, fragments included (needs lychee installed)                                |
-| Coverage    | `npm run coverage` | Runs the tests under c8 and fails below 100% of lines, branches and functions                            |
-| Size budget | `npm run size`     | Fails when a file in `site/` is over its byte budget, or has no budget                                   |
+| Check        | Command            | What it does                                                                                                                      |
+| ------------ | ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| Lint         | `npm run lint`     | ESLint, recommended rules, on the site scripts and the tools                                                                      |
+| Format       | `npm run format`   | Prettier on every file. Nothing is on its ignore list except `node_modules`, `coverage` and the lockfile                          |
+| HTML         | `npm run html`     | html-validate, recommended rules                                                                                                  |
+| CSS          | `npm run css`      | stylelint on the CSS inside the pages and on `.css` files                                                                         |
+| Markdown     | `npm run markdown` | markdownlint                                                                                                                      |
+| YAML         | `npm run yaml`     | yamllint and actionlint on the workflows (needs `pip install -r requirements-dev.txt`)                                            |
+| Types        | `npm run types`    | TypeScript `--checkJs`, strict, on the site scripts and the tools. Types are written as JSDoc comments, so there is no build step |
+| Coverage     | `npm run coverage` | Runs the JavaScript tests under c8 and fails below 100% of lines, branches and functions                                          |
+| Python       | `npm run python`   | ruff (lint and format) and pyright in strict mode on `tools/` and `tests_py/`                                                     |
+| Python tests | `npm run pytest`   | pytest under coverage.py, branch coverage, fails below 100%                                                                       |
+| Page titles  | `npm run titles`   | `tools/check_titles.py`, the demo Python script: every page needs a `<title>`                                                     |
+| Size budget  | `npm run size`     | Fails when a file in `site/` is over its byte budget, or has no budget                                                            |
+| Links        | `npm run links`    | lychee on pages and Markdown, fragments included (needs lychee installed)                                                         |
+| Secrets      | `npm run secrets`  | gitleaks with its default rules over the whole git history. Any hit fails the build (needs gitleaks installed)                    |
 
-`npm run check` runs lint, format, HTML, CSS, Markdown, coverage and size together.
-The GitHub workflow in `.github/workflows/code-checks.yml` runs all nine, and
-`codeql.yml` adds CodeQL code scanning.
+`npm run check` runs everything except YAML, links and secrets, which need their own
+binaries. The workflow in `.github/workflows/code-checks.yml` runs all of them, and
+`codeql.yml` adds CodeQL code scanning. The deploy workflow `pages.yml` runs the unit
+tests, then publishes `site/`.
+
+### The secret scan
+
+gitleaks reads every commit, not only the latest, so a secret that was committed and then
+deleted still fails. There is no allowlist. If a test needs something that looks like a
+secret, build the string at run time instead of committing it. Proof that it fails: a
+throwaway branch with a fake API key in one file went red in CI, and the branch was then
+deleted. The run is linked in the commit that added the scan.
+
+If a real secret ever gets in, the fix is to revoke it first, then clean the history.
+Deleting the file does not make the secret safe.
+
+### Line length
+
+There is no line-length limit anywhere, on purpose. Counting characters per line is
+bikeshedding: it produces churn in diffs, and it never caught a real bug. markdownlint
+(MD013), yamllint and ruff (E501) have the rule switched off, each with a comment saying
+why. Prettier still wraps code at its own default width when it formats, and that is its
+job, not a rule anyone argues about.
 
 ## What it does not include
 
-- A license. Add your own.
-- GitHub Pages. Turn it on in the repo settings and add a deploy workflow when the site is
-  ready.
-- Python checks (ruff, pyright, pytest). Add them if the repo gets Python files.
-- Type checking. Add TypeScript's `--checkJs` once the scripts are worth it.
-- A secret scanner.
+- A deploy for anything but static files.
+- A secret scan of files that were never committed (the scan reads git history).
 
 Every check has no exceptions: no ignore comments and no excluded files. If a check cannot
 handle a file, fix the file or change the check on purpose, in the open.

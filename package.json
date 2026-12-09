@@ -13,10 +13,16 @@
     "unit": "node --test tools/unit_tests.js",
     "coverage": "c8 node --test tools/unit_tests.js",
     "size": "node tools/size_budget.js",
-    "check": "npm run lint && npm run format && npm run html && npm run css && npm run markdown && npm run coverage && npm run size"
+    "check": "npm run lint && npm run format && npm run html && npm run css && npm run markdown && npm run types && npm run coverage && npm run size && npm run titles && npm run python && npm run pytest",
+    "types": "tsc -p .",
+    "python": "ruff check . && ruff format --check . && pyright",
+    "pytest": "coverage run -m pytest -q && coverage report",
+    "titles": "python3 tools/check_titles.py",
+    "secrets": "gitleaks git --no-banner --redact ."
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
+    "@types/node": "^22.20.7",
     "c8": "^10.0.0",
     "eslint": "^9.0.0",
     "globals": "^15.0.0",
@@ -25,6 +31,7 @@
     "postcss-html": "2.0.1",
     "prettier": "3.10.2",
     "stylelint": "18.2.0",
-    "stylelint-config-recommended": "19.1.0"
+    "stylelint-config-recommended": "19.1.0",
+    "typescript": "^7.0.2"
   }
 }
