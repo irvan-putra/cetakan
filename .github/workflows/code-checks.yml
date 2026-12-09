@@ -1,0 +1,54 @@
+name: Code checks
+
+# Lint, format, HTML, CSS, Markdown, YAML, links, coverage and size budget.
+# Dev tools install here, never in site/.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Install dev tools
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Format check
+        run: npm run format
+      - name: HTML check
+        run: npm run html
+      - name: CSS check
+        run: npm run css
+      - name: Markdown check
+        run: npm run markdown
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install YAML check tools
+        run: pip install -r requirements-dev.txt
+      - name: Workflow and YAML check
+        run: npm run yaml
+      - name: Install link checker
+        run: |
+          base=https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2
+          curl -sSL "$base/lychee-x86_64-unknown-linux-musl.tar.gz" | tar xz -C "$RUNNER_TEMP"
+          sudo mv "$RUNNER_TEMP/lychee-x86_64-unknown-linux-musl/lychee" /usr/local/bin/lychee
+      - name: Link check
+        run: npm run links
+      - name: Tests with 100% coverage
+        run: npm run coverage
+      - name: Size budget
+        run: npm run size

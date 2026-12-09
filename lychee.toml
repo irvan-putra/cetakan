@@ -1,0 +1,7 @@
+# Link check: pages and README, internal and external. Fragments are checked by the
+# --include-fragments flag in package.json.
+no_progress = true
+max_retries = 3
+timeout = 20
+max_concurrency = 8
+root_dir = "site"
