@@ -19,7 +19,8 @@
     "pytest": "sh tools/run.sh sh -c 'coverage run -m pytest -q && coverage report'",
     "secrets": "sh tools/run.sh gitleaks git --no-banner --redact .",
     "unit": "node --test tools/unit_tests.js",
-    "check": "sh tools/check.sh"
+    "check": "sh tools/check.sh",
+    "prepare": "sh tools/install-hooks.sh"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

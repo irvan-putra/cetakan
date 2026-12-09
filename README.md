@@ -46,6 +46,22 @@ The workflow in `.github/workflows/code-checks.yml` runs `npm run check`, and `c
 adds CodeQL code scanning. The deploy workflow `pages.yml` runs the unit tests, then
 publishes `site/`.
 
+### The commit hook
+
+A fresh clone gets a git pre-commit hook from `npm install` (npm runs `prepare`, which runs
+`tools/install-hooks.sh` and sets `core.hooksPath` to `tools/hooks`). Nothing to install by
+hand. It runs before every commit and stops the commit when either of these fails:
+
+- `gitleaks git --staged`: a secret in the changes being committed, before it ever reaches
+  the history.
+- `prettier --check`, plus `eslint` on the staged `.js` and `markdownlint` on the staged
+  `.md`: the cheap checks, on the files in the commit only, so a broken format or lint does
+  not have to wait for CI.
+
+If the repository already has its own `core.hooksPath`, the installer says so and leaves it
+alone rather than overwriting your hooks. `git commit --no-verify` skips the hook; CI runs
+the same checks anyway, so a skipped hook still cannot land a secret on `main`.
+
 ### The secret scan
 
 gitleaks reads every commit, not only the latest, so a secret that was committed and then

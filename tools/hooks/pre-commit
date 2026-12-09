@@ -1,0 +1,30 @@
+#!/bin/sh
+# Runs before every commit. Stops a commit that carries a secret, and runs the cheap checks
+# on the files being committed so a broken format or lint never reaches CI.
+# Installed automatically: npm runs tools/install-hooks.sh on install (git core.hooksPath).
+set -e
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+export PATH="$root/.tools/bin:$root/.tools/venv/bin:$PATH"
+node tools/bootstrap.js --quiet
+
+echo "pre-commit: secret scan of the staged changes"
+gitleaks git --staged --no-banner --redact .
+
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+[ -n "$staged" ] || exit 0
+text=$(printf '%s\n' "$staged" | grep -E '\.(js|json|jsonc|md|html|css|ya?ml)$' || true)
+[ -n "$text" ] || exit 0
+
+echo "pre-commit: format"
+printf '%s\n' "$text" | xargs npx prettier --check
+js=$(printf '%s\n' "$text" | grep -E '\.js$' || true)
+if [ -n "$js" ]; then
+  echo "pre-commit: lint"
+  printf '%s\n' "$js" | xargs npx eslint
+fi
+md=$(printf '%s\n' "$text" | grep -E '\.md$' || true)
+if [ -n "$md" ]; then
+  echo "pre-commit: markdown"
+  printf '%s\n' "$md" | xargs npx markdownlint-cli2
+fi
