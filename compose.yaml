@@ -1,0 +1,11 @@
+# The server example, one command: docker compose up --build
+# Then http://localhost:8080/health. Compose is free and needs no account or card.
+services:
+  server:
+    build: .
+    image: cetakan-server
+    ports:
+      - "8080:8080"
+    environment:
+      PORT: "8080"
+    restart: unless-stopped

@@ -12,6 +12,39 @@
         max-width: 44rem;
         padding: 1rem;
       }
+      #server {
+        border: 1px solid #d8d4cb;
+        border-radius: 4px;
+        margin-top: 1.5rem;
+        padding: 0.5rem 0.75rem 0.75rem;
+      }
+      #server-form {
+        align-items: end;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+      #server-form label {
+        flex: 1 1 100%;
+        font-weight: 700;
+      }
+      #server-form input {
+        flex: 1 1 14rem;
+        font: inherit;
+        padding: 0.35rem;
+      }
+      #server-form button {
+        font: inherit;
+        padding: 0.35rem 0.75rem;
+      }
+      #server-state {
+        margin: 0.75rem 0 0;
+      }
+      .note {
+        color: #5a5347;
+        font-size: 0.9rem;
+        margin: 0.5rem 0 0;
+      }
       #readme {
         border-top: 1px solid #d8d4cb;
         margin-top: 2rem;
@@ -71,6 +104,31 @@
     </p>
     <p id="greeting"></p>
     <p>Add <code>?name=Ani</code> to the address to change the greeting.</p>
+    <section id="server">
+      <h2>The server example</h2>
+      <p>
+        The container in this template answers <code>/health</code> and
+        <code>/hello</code>. This page asks <code>/health</code> whether a
+        server is running.
+      </p>
+      <form id="server-form">
+        <label for="server-url">Server address</label>
+        <input
+          id="server-url"
+          name="server"
+          type="url"
+          inputmode="url"
+          autocomplete="off"
+        />
+        <button type="submit">Ask again</button>
+      </form>
+      <p id="server-state" role="status">Asking the server ...</p>
+      <p class="note">
+        On the published site this page is https, and some browsers refuse to
+        let an https page call <code>http://localhost</code>. If yours does,
+        serve the demo locally and open it there.
+      </p>
+    </section>
     <section id="readme">
       <h2>Read the README</h2>
       <!-- BUILD:README -->

@@ -2,7 +2,7 @@
 const js = require("@eslint/js"),
   globals = require("globals");
 module.exports = [
-  { ignores: [".tools/**", "_site/**"] },
+  { ignores: [".tools/**", "_site/**", "coverage/**"] },
   {
     files: ["site/**/*.js"],
     languageOptions: {
@@ -13,7 +13,7 @@ module.exports = [
     rules: { ...js.configs.recommended.rules },
   },
   {
-    files: ["tools/**/*.js", "eslint.config.js"],
+    files: ["tools/**/*.js", "server/**/*.js", "eslint.config.js"],
     languageOptions: {
       sourceType: "commonjs",
       ecmaVersion: 2022,

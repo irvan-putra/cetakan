@@ -38,6 +38,80 @@ When you start your own project, remove it in three places:
 Leave the marker comment in place and the build fails on purpose, rather than shipping a
 page with an empty section.
 
+## Container plus a scheduled job
+
+Two more shapes, both free: a small server in a container, and a job that runs on a clock.
+Neither needs an account, a card or a paid service.
+
+### The server
+
+`server/` is the whole server: node's own `http` module, two endpoints, no dependencies.
+`/health` is the one a container check asks, `/hello?name=Ani` greets the way the demo page
+does. Run it on your machine, no container needed:
+
+```sh
+node server/main.js
+curl http://localhost:8080/health
+```
+
+Or in the container, with Compose (free, no account):
+
+```sh
+docker compose up --build
+```
+
+Or build and run the image by hand:
+
+```sh
+docker build -t cetakan-server .
+docker run --rm -p 8080:8080 cetakan-server
+```
+
+`Dockerfile` and `compose.yaml` are the only container files, and the image holds the
+server and nothing else. `.github/workflows/image.yml` builds the image, starts it, waits
+for `/health` to answer and prints the container's log. That is the check for the
+container: it runs in CI, not in `npm run check`, so a JS-only project never needs Docker
+installed.
+
+### The demo page asks the server
+
+The published page is static, so most of the time nothing is behind it and the page says
+so instead of pretending. It asks `/health` at `http://localhost:8080` unless the address
+says otherwise: `?server=http://127.0.0.1:9000`, or the address field on the page and
+**Ask again**. Start the container, open the demo with `?server=http://localhost:8080`, and
+the page answers "The server at ... answered /health. It is running."
+
+The demo is served over https and some browsers refuse to let it call `http://localhost`.
+If yours does, run the demo on your own machine: `npm run build`, serve `_site/`
+(`python3 -m http.server --directory _site` is enough), and open it there.
+
+### The scheduled job
+
+`.github/workflows/scheduled.yml` runs `tools/scheduled_job.js` every day at 03:17 UTC,
+and on demand from the Actions tab. The script prints a small report and adds it to the
+run page through `GITHUB_STEP_SUMMARY`. Replace its body with your own work; the shape, a
+cron plus a script plus a summary, is the part worth copying.
+
+Two things to know. A schedule only runs from the default branch, and GitHub turns it off
+after 60 days without a commit in the repository. On a public repository the minutes are
+free; on a private one they come out of the monthly included minutes.
+
+### If you add a paid host later
+
+The rule here: every path that ships costs nothing and needs no card to try. That is why
+there is no Fly, Render, Railway or Cloud Run config in this template, and why GitHub
+Pages stays the default for the static site. If you add one anyway:
+
+1. Write its price, and what happens when the free allowance runs out.
+2. Write how to stop it, and check that stopping it really stops the billing.
+3. Keep the static site on Pages.
+
+To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml`,
+`.dockerignore`, `.github/workflows/image.yml` and `.github/workflows/scheduled.yml`, the
+`<section id="server">` block in `site/index.html`, the server part of `site/app.js`, and
+`tools/scheduled_job.js` with its tests in `tools/unit_tests.js`. Then run
+`npm run size -- --write` and `npm run check`.
+
 ## What runs
 
 | Check        | Command            | What it does                                                                                                                      |
@@ -151,7 +225,9 @@ When you want real releases, the key is yours to make and keep:
 
 - A release build of anything. The Android apps build debug APKs only, with no keystore and
   no signing configured.
-- A deploy for anything but the static site. The APKs are build artifacts, not releases.
+- A deploy for anything but the static site. The APKs are build artifacts, not releases, and
+  the container image is built and health-checked in CI but pushed and run nowhere.
+- A paid host, a registry or a database. The server example keeps nothing between requests.
 - A scan of secrets in files that are neither committed nor staged. The scan reads commits
   and staged changes; a key sitting in an ignored file in your working tree is your own to
   keep out of a commit.

@@ -1,0 +1,28 @@
+name: Scheduled job
+
+# The second example: work that runs on a clock instead of on a push. The cron below is
+# 03:17 UTC every day; workflow_dispatch lets you run it by hand from the Actions tab.
+# Free on a public repository. Two things to know: a schedule only runs from the default
+# branch, and GitHub turns it off after 60 days without a commit in the repository.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Run the scheduled script
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      # The script writes its report to the run page through GITHUB_STEP_SUMMARY.
+      - name: Run the scheduled script
+        run: node tools/scheduled_job.js

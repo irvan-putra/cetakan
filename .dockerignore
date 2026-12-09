@@ -1,0 +1,8 @@
+# The image holds the server and nothing else: no git history, no dev tools, no site build.
+.git
+.github
+.tools
+_site
+coverage
+node_modules
+android

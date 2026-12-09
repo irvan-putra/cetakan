@@ -9,5 +9,5 @@
     "lib": ["es2022", "dom"],
     "types": ["node"]
   },
-  "include": ["site/**/*.js", "tools/**/*.js"]
+  "include": ["site/**/*.js", "tools/**/*.js", "server/**/*.js"]
 }

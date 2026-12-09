@@ -9,7 +9,7 @@
     "html": "html-validate $(git ls-files '*.html')",
     "css": "stylelint $(git ls-files '*.html' '*.css')",
     "markdown": "markdownlint-cli2 $(git ls-files '*.md')",
-    "yaml": "sh tools/run.sh sh -c 'yamllint $(git ls-files \"*.yml\") && actionlint .github/workflows/*.yml'",
+    "yaml": "sh tools/run.sh sh -c 'yamllint $(git ls-files \"*.yml\" \"*.yaml\") && actionlint .github/workflows/*.yml'",
     "links": "sh tools/run.sh lychee --include-fragments --config lychee.toml $(git ls-files '*.html' '*.md')",
     "types": "tsc -p .",
     "coverage": "c8 node --test tools/unit_tests.js",

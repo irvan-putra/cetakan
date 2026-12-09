@@ -5,3 +5,6 @@ max_retries = 3
 timeout = 20
 max_concurrency = 8
 root_dir = "site"
+# Local addresses are documentation, not links: they only answer while the server example
+# is running on your machine.
+exclude = ["localhost", "127\\.0\\.0\\.1"]

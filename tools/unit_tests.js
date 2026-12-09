@@ -6,12 +6,16 @@ const assert = require("assert"),
   fs = require("fs"),
   os = require("os"),
   path = require("path"),
-  { spawnSync } = require("child_process"),
+  { spawn, spawnSync } = require("child_process"),
   boot = require("./bootstrap.js"),
   buildSite = require("./build_site.js"),
+  job = require("./scheduled_job.js"),
+  serverApp = require("../server/app.js"),
+  serverMain = require("../server/main.js"),
   { test: t } = require("node:test");
 
-const { greeting } = require("../site/app.js");
+const app = require("../site/app.js");
+const { greeting } = app;
 t("greeting with a name", () =>
   assert.strictEqual(greeting("Ani"), "Hello, Ani."),
 );
@@ -317,4 +321,273 @@ t("build_site runs as a script", () => {
   );
   assert.strictEqual(r.status, 0);
   assert.match(r.stdout, /built _site/);
+});
+
+// --- site/app.js: the server section on the demo page ---
+t(
+  "serverUrl reads ?server=, falls back to the default and drops slashes",
+  () => {
+    assert.strictEqual(app.serverUrl(""), "http://localhost:8080");
+    assert.strictEqual(
+      app.serverUrl("?server=http://127.0.0.1:9000/"),
+      "http://127.0.0.1:9000",
+    );
+  },
+);
+
+t("probe reports an answer, a wrong answer and no answer at all", async () => {
+  const answer = (/** @type {any} */ r) => () => Promise.resolve(r);
+  assert.deepStrictEqual(
+    await app.probe("http://x", answer({ ok: true, status: 200 })),
+    { ok: true, status: 200 },
+  );
+  assert.deepStrictEqual(
+    await app.probe("http://x", answer({ ok: false, status: 404 })),
+    { ok: false, status: 404 },
+  );
+  assert.deepStrictEqual(
+    await app.probe("http://x", () => Promise.reject(new Error("refused"))),
+    { ok: false, status: 0 },
+  );
+});
+
+t("describe says what happened in words a person can act on", () => {
+  assert.match(
+    app.describe("http://a", { ok: true, status: 200 }),
+    /answered \/health/,
+  );
+  assert.match(app.describe("http://a", { ok: false, status: 500 }), /500/);
+  assert.match(
+    app.describe("http://a", { ok: false, status: 0 }),
+    /No server answered/,
+  );
+});
+
+/** @param {{ status?: boolean, form?: boolean, input?: boolean }} which */
+function fakePage(which) {
+  /** @type {Record<string, any>} */
+  const nodes = {};
+  /** @type {Record<string, (event: any) => void>} */
+  const listeners = {};
+  if (which.status !== false) nodes["server-state"] = { textContent: "" };
+  if (which.form !== false)
+    nodes["server-form"] = {
+      addEventListener: (/** @type {string} */ type, /** @type {any} */ fn) => {
+        listeners[type] = fn;
+      },
+    };
+  if (which.input !== false) nodes["server-url"] = { value: "" };
+  return {
+    doc: { getElementById: (/** @type {string} */ id) => nodes[id] || null },
+    nodes,
+    listeners,
+  };
+}
+
+t(
+  "init asks the server, then asks again where the address points",
+  async () => {
+    const page = fakePage({});
+    /** @type {string[]} */
+    const asked = [];
+    const doFetch = (/** @type {string} */ url) => {
+      asked.push(url);
+      return Promise.resolve(/** @type {any} */ ({ ok: true, status: 200 }));
+    };
+    app.init(
+      /** @type {any} */ (page.doc),
+      /** @type {any} */ ({ search: "" }),
+      doFetch,
+    );
+    assert.strictEqual(page.nodes["server-url"].value, "http://localhost:8080");
+    await new Promise((r) => setTimeout(r, 0));
+    assert.match(page.nodes["server-state"].textContent, /answered \/health/);
+    page.nodes["server-url"].value = "http://127.0.0.1:9000/";
+    page.listeners.submit({ preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepStrictEqual(asked, [
+      "http://localhost:8080/health",
+      "http://127.0.0.1:9000/health",
+    ]);
+  },
+);
+
+t("init leaves the page alone when the server section is not there", () => {
+  for (const which of [{ status: false }, { form: false }, { input: false }]) {
+    const page = fakePage(which);
+    app.init(
+      /** @type {any} */ (page.doc),
+      /** @type {any} */ ({ search: "" }),
+      () => Promise.reject(new Error("never called")),
+    );
+  }
+});
+
+// --- server/: the handler, and the process that listens ---
+/**
+ * @param {(req: any, res: any) => void} handler
+ * @param {string} method
+ * @param {string | undefined} url
+ */
+function call(handler, method, url) {
+  return new Promise((resolve) => {
+    const res = {
+      status: 0,
+      headers: /** @type {Record<string, string>} */ ({}),
+      writeHead(
+        /** @type {number} */ status,
+        /** @type {Record<string, string>} */ headers,
+      ) {
+        this.status = status;
+        this.headers = headers;
+        return this;
+      },
+      end(/** @type {string | undefined} */ text) {
+        resolve({
+          status: this.status,
+          headers: this.headers,
+          body: text ? JSON.parse(text) : null,
+        });
+      },
+    };
+    handler({ method, url }, res);
+  });
+}
+
+t("the server answers /health with CORS headers", async () => {
+  const handler = serverApp.createHandler(Date.now() - 5000);
+  const r = await call(handler, "GET", "/health");
+  assert.strictEqual(r.status, 200);
+  assert.strictEqual(r.headers["access-control-allow-origin"], "*");
+  assert.strictEqual(r.body.status, "ok");
+  assert.strictEqual(r.body.name, "cetakan");
+  assert.ok(r.body.uptime_seconds >= 5);
+});
+
+t("the server greets with a name and without one", async () => {
+  const handler = serverApp.createHandler(Date.now());
+  assert.strictEqual(
+    (await call(handler, "GET", "/hello?name=Ani")).body.message,
+    "Hello, Ani.",
+  );
+  assert.strictEqual(
+    (await call(handler, "GET", "/hello")).body.message,
+    "Hello.",
+  );
+});
+
+t(
+  "the server allows a preflight and refuses other methods and paths",
+  async () => {
+    const handler = serverApp.createHandler(Date.now());
+    const preflight = await call(handler, "OPTIONS", "/health");
+    assert.strictEqual(preflight.status, 204);
+    assert.strictEqual(preflight.body, null);
+    assert.strictEqual((await call(handler, "POST", "/health")).status, 405);
+    assert.strictEqual((await call(handler, "GET", "/nope")).status, 404);
+    assert.strictEqual((await call(handler, "GET", undefined)).status, 404);
+  },
+);
+
+t("server/main.js port reads PORT, and defaults to 8080", () => {
+  assert.strictEqual(serverMain.port({}), 8080);
+  assert.strictEqual(serverMain.port({ PORT: "9000" }), 9000);
+});
+
+/** @returns {Promise<number>} a port nothing is using right now */
+function freePort() {
+  return new Promise((resolve) => {
+    const probe = httpServer.createServer();
+    probe.listen(0, "127.0.0.1", () => {
+      const port = /** @type {any} */ (probe.address()).port;
+      probe.close(() => resolve(port));
+    });
+  });
+}
+
+/** @param {() => boolean} done */
+async function waitFor(done) {
+  for (let i = 0; i < 100; i++) {
+    if (done()) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error("gave up waiting");
+}
+
+/** @param {string} url */
+function getJson(url) {
+  return new Promise((resolve) => {
+    httpServer.get(url, (res) => {
+      let body = "";
+      res.on("data", (c) => (body += c));
+      res.on("end", () =>
+        resolve({ status: Number(res.statusCode), body: JSON.parse(body) }),
+      );
+    });
+  });
+}
+
+t("server/main.js listens, answers /health and stops on a signal", async () => {
+  const port = await freePort();
+  for (const signal of /** @type {NodeJS.Signals[]} */ ([
+    "SIGTERM",
+    "SIGINT",
+  ])) {
+    const child = spawn(
+      process.execPath,
+      [path.join(__dirname, "..", "server", "main.js")],
+      { env: Object.assign({}, process.env, { PORT: String(port) }) },
+    );
+    let out = "";
+    child.stdout.on("data", (c) => (out += c));
+    await waitFor(() => out.includes("listening on port " + port));
+    const health = await getJson("http://127.0.0.1:" + port + "/health");
+    assert.strictEqual(health.status, 200);
+    assert.strictEqual(health.body.status, "ok");
+    child.kill(signal);
+    const code = await new Promise((resolve) => child.on("exit", resolve));
+    assert.strictEqual(code, 0);
+    assert.match(out, new RegExp("stopping on " + signal));
+  }
+});
+
+// --- tools/scheduled_job.js: the work the cron runs ---
+t("scheduled_job reports what is in site/", () => {
+  const text = job.report();
+  assert.match(text, /## Scheduled job/);
+  assert.match(text, /Files in site\/: \d+ \(\d+ bytes\)/);
+});
+
+t(
+  "scheduled_job prints, and writes the run page when the env says where",
+  () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-j-"));
+    const summary = path.join(dir, "summary.md");
+    /** @type {string[]} */
+    const said = [];
+    assert.strictEqual(
+      job.main({}, (s) => said.push(s)),
+      0,
+    );
+    assert.strictEqual(said.length, 1);
+    assert.strictEqual(fs.existsSync(summary), false);
+    job.main({ GITHUB_STEP_SUMMARY: summary }, (s) => said.push(s));
+    assert.match(fs.readFileSync(summary, "utf8"), /## Scheduled job/);
+  },
+);
+
+t("scheduled_job runs as a script", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-j-"));
+  const summary = path.join(dir, "summary.md");
+  const r = spawnSync(
+    process.execPath,
+    [path.join(__dirname, "scheduled_job.js")],
+    {
+      env: Object.assign({}, process.env, { GITHUB_STEP_SUMMARY: summary }),
+      encoding: "utf8",
+    },
+  );
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /## Scheduled job/);
+  assert.match(fs.readFileSync(summary, "utf8"), /## Scheduled job/);
 });

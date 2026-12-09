@@ -1,0 +1,55 @@
+name: Container image
+
+# Builds the server example's image, starts it and waits for /health to answer. This is the
+# check for the container: it runs here, not in `npm run check`, so a JS-only project never
+# needs Docker. Nothing is pushed to a registry and nothing is deployed anywhere paid.
+on:
+  push:
+    paths:
+      - "server/**"
+      - "Dockerfile"
+      - "compose.yaml"
+      - ".dockerignore"
+      - ".github/workflows/image.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - "Dockerfile"
+      - "compose.yaml"
+      - ".dockerignore"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build and ask /health
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+      - name: Build the image
+        run: docker build --tag cetakan-server .
+      - name: Start the container
+        run: docker run --detach --name cetakan-server --publish 8080:8080 cetakan-server
+      - name: Wait for /health to answer
+        run: |
+          for _ in $(seq 1 30); do
+            if curl --fail --silent --show-error http://127.0.0.1:8080/health; then
+              echo
+              echo "the server answered /health"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "the server never answered /health"
+          docker logs cetakan-server
+          exit 1
+      - name: Ask /hello
+        run: curl --fail --silent --show-error "http://127.0.0.1:8080/hello?name=Ani"
+      - name: Show the container's log and stop it
+        if: always()
+        run: |
+          docker logs cetakan-server
+          docker rm --force cetakan-server
