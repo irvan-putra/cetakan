@@ -107,10 +107,54 @@ bikeshedding: it produces churn in diffs, and it never caught a real bug. markdo
 why. Prettier still wraps code at its own default width when it formats, and that is its
 job, not a rule anyone argues about.
 
+## Android and Flutter
+
+`android/` holds three small demo apps, each a real project that builds a debug APK:
+
+| App     | Where             | What builds it                              |
+| ------- | ----------------- | ------------------------------------------- |
+| Java    | `android/java`    | Gradle, Android Gradle Plugin 8.5.2, JDK 17 |
+| Kotlin  | `android/kotlin`  | Gradle, the same plugin plus Kotlin 2.0.20  |
+| Flutter | `android/flutter` | `flutter build apk --debug`, Flutter 3.24.5 |
+
+`.github/workflows/android.yml` builds all three on a push that touches `android/`, and
+uploads each APK as a workflow artifact (`cetakan-java-debug-apk`, `cetakan-kotlin-debug-apk`,
+`cetakan-flutter-debug-apk`). They are kept out of `npm run check` and out of the web
+workflow on purpose, so a JS-only project never waits on a Gradle download. Delete
+`android/` if you do not want them.
+
+The Flutter app commits `pubspec.yaml` and `lib/`, and the workflow generates the Android
+host with `flutter create --platforms=android` before building, so the template does not
+carry generated platform code. Run the same command once locally if you want the host
+checked in.
+
+Debug only: no keystore, no signing secrets, no releases.
+
+### Signing a release later
+
+When you want real releases, the key is yours to make and keep:
+
+1. Create a keystore outside the repository, for example
+   `keytool -genkeypair -v -keystore ~/keys/upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`.
+   Never commit it, and never paste its passwords into a file in the repo.
+2. Point Gradle at it through environment variables or a `keystore.properties` file that is
+   gitignored, then add a `signingConfigs` block in `app/build.gradle.kts` and use it for the
+   release build type. `System.getenv("CETAKAN_KEYSTORE")` and friends keep the values out of
+   the source.
+3. Put the keystore and its passwords in CI secrets (base64 the keystore into one secret,
+   decode it into a file in the job), and never in the repository or a workflow file.
+4. Remember the key you sign with is the key every future update must be signed with. Lose
+   it and you cannot update that app under the same package name again; Google Play also
+   refuses an update signed with a different key. Back it up somewhere you control.
+
 ## What it does not include
 
-- A deploy for anything but static files.
-- A secret scan of files that were never committed (the scan reads git history).
+- A release build of anything. The Android apps build debug APKs only, with no keystore and
+  no signing configured.
+- A deploy for anything but the static site. The APKs are build artifacts, not releases.
+- A scan of secrets in files that are neither committed nor staged. The scan reads commits
+  and staged changes; a key sitting in an ignored file in your working tree is your own to
+  keep out of a commit.
 
 Every check has no exceptions: no ignore comments and no excluded files. If a check cannot
 handle a file, fix the file or change the check on purpose, in the open.
