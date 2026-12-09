@@ -2,7 +2,8 @@
 
 _Cetakan_ is Indonesian for a mold. This is a GitHub template repository: a tiny static site
 with the checks the other repos here run, already wired up, and a demo page that publishes
-to GitHub Pages. Make a new repo from it and the checks run from the first push.
+to GitHub Pages. Make a new repo from it and the checks run from the first push. The demo
+as it ships: https://vanipy.com/cetakan/
 
 ## Use it
 
@@ -43,10 +44,15 @@ tests, then publishes `site/`.
 ### The secret scan
 
 gitleaks reads every commit, not only the latest, so a secret that was committed and then
-deleted still fails. There is no allowlist. If a test needs something that looks like a
-secret, build the string at run time instead of committing it. Proof that it fails: a
-throwaway branch with a fake API key in one file went red in CI, and the branch was then
-deleted. The run is linked in the commit that added the scan.
+deleted still fails. The checkout fetches the full history, every branch included, so a
+secret on any branch fails too. There is no allowlist. If a test needs something that
+looks like a secret, build the string at run time instead of committing it.
+
+Proof that it fails: a throwaway branch added one file with a fake API key
+(`fixtures/seeded_secret.js`). Every other step passed and the secret scan went red:
+[run 48305305948](https://github.com/irvan-putra/cetakan/actions/runs/48305305948), step
+"Secret scan", `leaks found: 1`, exit code 1. The branch was deleted afterwards and main
+is green again.
 
 If a real secret ever gets in, the fix is to revoke it first, then clean the history.
 Deleting the file does not make the secret safe.
