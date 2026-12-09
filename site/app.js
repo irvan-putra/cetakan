@@ -9,6 +9,10 @@ function greeting(name) {
 // Where the server example lives unless the address says otherwise.
 const DEFAULT_SERVER = "http://localhost:8080";
 
+// What the server example calls itself in /health. The page needs it to tell the example
+// apart from whatever else might be listening on that port.
+const SERVER_NAME = "cetakan";
+
 /**
  * Where to look for the server: ?server=... in the address wins, then the default.
  * Trailing slashes go, so paths join cleanly.
@@ -21,31 +25,50 @@ function serverUrl(search) {
 
 /**
  * Ask the server example how it is. A server that is not running is an answer too, not a
- * failure: the published page has nothing behind it and says so.
+ * failure: the published page has nothing behind it and says so. Only a 200 that names
+ * cetakan counts as the example running; another program on the same port is reported as
+ * another program.
  * @param {string} base
  * @param {(input: string, init?: { signal?: AbortSignal }) => Promise<Response>} doFetch
- * @returns {Promise<{ ok: boolean, status: number }>} status 0 means nothing answered
+ * @returns {Promise<{ state: "up" | "other" | "wrong" | "nothing", status: number }>}
  */
 async function probe(base, doFetch) {
+  let res;
   try {
-    const res = await doFetch(base + "/health", {
+    res = await doFetch(base + "/health", {
       signal: AbortSignal.timeout(2500),
     });
-    return { ok: res.ok, status: res.status };
   } catch {
-    return { ok: false, status: 0 };
+    return { state: "nothing", status: 0 };
   }
+  /** @type {any} */
+  let body = null;
+  try {
+    body = await res.json();
+  } catch {
+    body = null;
+  }
+  const named = body !== null && body.name === SERVER_NAME;
+  if (res.ok && named) return { state: "up", status: res.status };
+  if (res.ok) return { state: "other", status: res.status };
+  return { state: "wrong", status: res.status };
 }
 
 /**
  * The one sentence the page shows under the address field.
  * @param {string} base
- * @param {{ ok: boolean, status: number }} result
+ * @param {{ state: "up" | "other" | "wrong" | "nothing", status: number }} result
  */
 function describe(base, result) {
-  if (result.ok)
+  if (result.state === "up")
     return "The server at " + base + " answered /health. It is running.";
-  if (result.status)
+  if (result.state === "other")
+    return (
+      "Something answered at " +
+      base +
+      " with a 200, but it is not the server example: another program is on that port."
+    );
+  if (result.state === "wrong")
     return (
       "Something answered at " +
       base +
@@ -56,9 +79,9 @@ function describe(base, result) {
   return (
     "No server answered at " +
     base +
-    ". Nothing is running there, which is what this published page expects: it is only a " +
-    "static site. Run the container on your own machine (docker compose up, or node " +
-    "server/main.js), then ask again."
+    ". Either nothing is running there, or it does not let this page read it. That is what " +
+    "this published page expects: it is only a static site. Run the container on your own " +
+    "machine (docker compose up, or node server/main.js), then ask again."
   );
 }
 

@@ -335,30 +335,69 @@ t(
   },
 );
 
-t("probe reports an answer, a wrong answer and no answer at all", async () => {
-  const answer = (/** @type {any} */ r) => () => Promise.resolve(r);
-  assert.deepStrictEqual(
-    await app.probe("http://x", answer({ ok: true, status: 200 })),
-    { ok: true, status: 200 },
-  );
-  assert.deepStrictEqual(
-    await app.probe("http://x", answer({ ok: false, status: 404 })),
-    { ok: false, status: 404 },
-  );
-  assert.deepStrictEqual(
-    await app.probe("http://x", () => Promise.reject(new Error("refused"))),
-    { ok: false, status: 0 },
-  );
-});
+t(
+  "probe tells the server example apart from anything else on the port",
+  async () => {
+    /** @param {any} r */
+    const answer = (r) => () => Promise.resolve(r);
+    /** @param {string | null} name */
+    const named = (name) =>
+      answer({ ok: true, status: 200, json: () => Promise.resolve({ name }) });
+    assert.deepStrictEqual(await app.probe("http://x", named("cetakan")), {
+      state: "up",
+      status: 200,
+    });
+    assert.deepStrictEqual(
+      await app.probe("http://x", named("something-else")),
+      {
+        state: "other",
+        status: 200,
+      },
+    );
+    assert.deepStrictEqual(await app.probe("http://x", named(null)), {
+      state: "other",
+      status: 200,
+    });
+    const notJson = answer({
+      ok: true,
+      status: 200,
+      json: () => Promise.reject(new Error("not json")),
+    });
+    assert.deepStrictEqual(await app.probe("http://x", notJson), {
+      state: "other",
+      status: 200,
+    });
+    const notFound = answer({
+      ok: false,
+      status: 404,
+      json: () => Promise.resolve({}),
+    });
+    assert.deepStrictEqual(await app.probe("http://x", notFound), {
+      state: "wrong",
+      status: 404,
+    });
+    assert.deepStrictEqual(
+      await app.probe("http://x", () => Promise.reject(new Error("refused"))),
+      { state: "nothing", status: 0 },
+    );
+  },
+);
 
 t("describe says what happened in words a person can act on", () => {
   assert.match(
-    app.describe("http://a", { ok: true, status: 200 }),
+    app.describe("http://a", { state: "up", status: 200 }),
     /answered \/health/,
   );
-  assert.match(app.describe("http://a", { ok: false, status: 500 }), /500/);
   assert.match(
-    app.describe("http://a", { ok: false, status: 0 }),
+    app.describe("http://a", { state: "other", status: 200 }),
+    /not the server example/,
+  );
+  assert.match(
+    app.describe("http://a", { state: "wrong", status: 500 }),
+    /500/,
+  );
+  assert.match(
+    app.describe("http://a", { state: "nothing", status: 0 }),
     /No server answered/,
   );
 });
@@ -392,7 +431,13 @@ t(
     const asked = [];
     const doFetch = (/** @type {string} */ url) => {
       asked.push(url);
-      return Promise.resolve(/** @type {any} */ ({ ok: true, status: 200 }));
+      return Promise.resolve(
+        /** @type {any} */ ({
+          ok: true,
+          status: 200,
+          json: () => Promise.resolve({ name: "cetakan" }),
+        }),
+      );
     };
     app.init(
       /** @type {any} */ (page.doc),
