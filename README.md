@@ -3,7 +3,7 @@
 _Cetakan_ is Indonesian for a mold. This is a GitHub template repository: a tiny static site
 with the checks the other repos here run, already wired up, and a demo page that publishes
 to GitHub Pages. Make a new repo from it and the checks run from the first push. The demo
-as it ships: https://vanipy.com/cetakan/
+as it ships: [vanipy.com/cetakan](https://vanipy.com/cetakan/)
 
 ## Use it
 
