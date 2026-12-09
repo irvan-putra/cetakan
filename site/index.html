@@ -35,6 +35,32 @@
       #readme pre {
         overflow-x: auto;
       }
+      /* On a phone each table row becomes its own block, so nothing is squeezed. */
+      @media (max-width: 34rem) {
+        #readme table,
+        #readme tbody,
+        #readme tr,
+        #readme td {
+          display: block;
+          width: auto;
+        }
+        #readme thead {
+          display: none;
+        }
+        #readme tr {
+          border: 1px solid #d8d4cb;
+          border-radius: 4px;
+          margin: 0 0 0.75rem;
+          padding: 0.35rem 0.5rem;
+        }
+        #readme td {
+          border: 0;
+          padding: 0.15rem 0;
+        }
+        #readme td:first-child {
+          font-weight: 700;
+        }
+      }
     </style>
   </head>
   <body>
