@@ -31,16 +31,20 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@v6
+        with:
+          # The secret scan reads every commit, so a shallow clone is not enough.
+          fetch-depth: 0
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: Install dev tools
         run: npm ci
-      - name: Run the unit tests
-        run: node --test tools/unit_tests.js
-      - name: Build the site (README rendered into the page)
-        run: npm run build
+      # The deploy's only gate is `npm run check`, the same command code-checks.yml runs,
+      # and its last step is the build that writes _site/. A commit that fails lint, the
+      # links, the secret scan or the tests fails here and never reaches the deploy.
+      - name: Every check, ending with the build
+        run: npm run check
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact

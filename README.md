@@ -33,7 +33,8 @@ When you start your own project, remove it in three places:
    `tools/check.sh`.
 3. `tools/build_site.js`, its tests in `tools/unit_tests.js`, and the `marked` dev
    dependency: delete them. In `.github/workflows/pages.yml`, publish `site` instead of
-   `_site` and drop the build step.
+   `_site`: `npm run check` no longer builds anything once `build` is out of
+   `tools/check.sh`.
 
 Leave the marker comment in place and the build fails on purpose, rather than shipping a
 page with an empty section.
@@ -141,8 +142,9 @@ The first run takes a couple of minutes because of the downloads; after that it 
 is already there. A single check can be run on its own too (`npm run links`, `npm run
 secrets`): each goes through the same bootstrap, so there is nothing to install by hand.
 The workflow in `.github/workflows/code-checks.yml` runs `npm run check`, and `codeql.yml`
-adds CodeQL code scanning. The deploy workflow `pages.yml` runs the unit tests, then
-publishes `site/`.
+adds CodeQL code scanning. The deploy workflow `pages.yml` runs the same `npm run check`
+before it publishes, so a commit that fails lint, the links, the secret scan or the tests
+never reaches the site.
 
 ### The commit hook
 
