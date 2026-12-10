@@ -9,15 +9,13 @@ as it ships: [vanipy.com/cetakan](https://vanipy.com/cetakan/)
 
 1. On the repo page, press **Use this template**, then **Create a new repository**. Pick a
    name and make it public.
-2. Replace `site/index.html` and `site/app.js` with your own. Keep tests in
+2. In the new repo, open Settings, Pages, and set Source to **GitHub Actions**. The demo
+   (and later your site) deploys from `.github/workflows/pages.yml`.
+3. Replace `site/index.html` and `site/app.js` with your own. Keep tests in
    `tools/unit_tests.js`, then run `npm run size -- --write` once your files are in place.
-3. Edit `AI-DECLARATION.md`: put the tools you actually used on the "Tools used" line.
-4. Check `LICENSE` (MIT, copyright Irvan Putra) and change it if the new repo is not his.
-5. `npm install`, then `npm run check`.
-
-Nothing to set in Settings: the deploy switches GitHub Pages on by itself the first time it
-runs, and publishes the demo from `.github/workflows/pages.yml`. On an account with a
-custom domain the demo lands under that domain.
+4. Edit `AI-DECLARATION.md`: put the tools you actually used on the "Tools used" line.
+5. Check `LICENSE` (MIT, copyright Irvan Putra) and change it if the new repo is not his.
+6. `npm install`, then `npm run check`.
 
 ## The demo page
 
