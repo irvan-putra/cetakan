@@ -10,3 +10,8 @@ android/flutter/.dart_tool/
 android/flutter/android/
 android/flutter/pubspec.lock
 rust/target/
+
+# Test and byte-code output, never tracked
+.coverage
+__pycache__/
+*.pyc
