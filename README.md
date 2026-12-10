@@ -118,7 +118,7 @@ To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml
 | Check        | Command            | What it does                                                                                                                      |
 | ------------ | ------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
 | Lint         | `npm run lint`     | ESLint, recommended rules, on the site scripts and the tools                                                                      |
-| Format       | `npm run format`   | Prettier on every file. Nothing is on its ignore list except `node_modules`, `coverage` and the lockfile                          |
+| Format       | `npm run format`   | Prettier on every file, except what `.gitignore` and `.prettierignore` list: generated output, `android/`, the lockfile           |
 | HTML         | `npm run html`     | html-validate, recommended rules                                                                                                  |
 | CSS          | `npm run css`      | stylelint on the CSS inside the pages and on `.css` files                                                                         |
 | Markdown     | `npm run markdown` | markdownlint                                                                                                                      |
@@ -297,5 +297,11 @@ reserves a name on crates.io or builds a release. Delete `rust/` and
   and staged changes; a key sitting in an ignored file in your working tree is your own to
   keep out of a commit.
 
-Every check has no exceptions: no ignore comments and no excluded files. If a check cannot
-handle a file, fix the file or change the check on purpose, in the open.
+No check is silenced to make it pass: there is no ignore comment in any file the checks
+read, and no check is handed a shorter list of files than the repository has. Where a path
+is skipped it is written down where it is set: `.gitignore` and `.prettierignore` skip what
+other tools produce (`node_modules/`, `coverage/`, `.pytest_cache/`, `.tools/`, `_site/`),
+the `android/` demo apps (Prettier has no business in a Gradle or Flutter project) and the
+lockfile, and lychee skips `localhost` and `127.0.0.1`, which are documentation addresses
+rather than links. If a check
+cannot handle a file, fix the file or change the check on purpose, in the open.
