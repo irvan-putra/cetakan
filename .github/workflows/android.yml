@@ -35,7 +35,9 @@ jobs:
       # debug APK. Any failure stops the job.
       - name: Test, lint and build
         run: gradle -p android/java testDebugUnitTest lintDebug assembleDebug
-      - name: Show the reports when something fails
+      # Log output, not a gate: the checks are the step above, and `|| true` keeps a
+      # missing report file from turning this into a second, confusing failure.
+      - name: Log the reports when something fails (log output, not a gate)
         if: failure()
         run: |
           cat android/java/app/build/reports/lint-results-debug.txt 2>/dev/null || true
@@ -58,7 +60,8 @@ jobs:
           gradle-version: "8.7"
       - name: Test, lint and build
         run: gradle -p android/kotlin testDebugUnitTest lintDebug assembleDebug
-      - name: Show the reports when something fails
+      # Log output, not a gate: same as the Java job above.
+      - name: Log the reports when something fails (log output, not a gate)
         if: failure()
         run: |
           cat android/kotlin/app/build/reports/lint-results-debug.txt 2>/dev/null || true
