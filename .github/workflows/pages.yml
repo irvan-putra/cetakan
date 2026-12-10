@@ -1,6 +1,7 @@
 name: Deploy site to GitHub Pages
 
-# Needs Pages switched on once: Settings, Pages, Source: GitHub Actions.
+# Switches Pages on by itself on the first run, so a repo made from the template deploys
+# with nothing to set by hand.
 on:
   push:
     branches: [main]
@@ -47,6 +48,9 @@ jobs:
         run: npm run check
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
+        with:
+          # Enables Pages (source: GitHub Actions) when it is off, so the first deploy is green.
+          enablement: true
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v4
         with:
