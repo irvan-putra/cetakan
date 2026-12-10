@@ -1,6 +1,8 @@
 name: Deploy site to GitHub Pages
 
-# Needs Pages switched on once: Settings, Pages, Source: GitHub Actions.
+# Pages has to be switched on once per repository, in Settings. Until it is, the deploy stops
+# after the checks with a notice saying so, instead of failing. A workflow token cannot switch it
+# on itself: creating a Pages site needs Administration write, which GITHUB_TOKEN cannot have.
 on:
   push:
     branches: [main]
@@ -45,12 +47,34 @@ jobs:
       # links, the secret scan or the tests fails here and never reaches the deploy.
       - name: Every check, ending with the build
         run: npm run check
+      # Pages is off in a repository made from this template, and the deploy cannot switch it on
+      # itself, so ask once and stop cleanly rather than fail.
+      - name: Is Pages on?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" >/dev/null 2>&1; then
+            echo "on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "on=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Pages is not on yet"
+              echo ""
+              echo "Open Settings, then Pages, and set Source to **GitHub Actions**. Then run this"
+              echo "workflow again from the Actions tab and the site publishes. It is a one-time step."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice title=Switch Pages on::Settings, Pages, Source: GitHub Actions. Then run this workflow again."
+          fi
       - name: Configure GitHub Pages
+        if: steps.pages.outputs.on == 'true'
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
+        if: steps.pages.outputs.on == 'true'
         uses: actions/upload-pages-artifact@v4
         with:
           path: _site
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.pages.outputs.on == 'true'
         uses: actions/deploy-pages@v4
