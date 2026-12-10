@@ -131,8 +131,11 @@ To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml
 | Links        | `npm run links`    | lychee on pages and Markdown, fragments included                                                                                  |
 | Secrets      | `npm run secrets`  | gitleaks with its default rules over the whole git history. Any hit fails the build                                               |
 
-`npm run check` runs every one of them, in that order, with nothing left out. It fetches
-what it needs itself: gitleaks and lychee are pinned to a version and checked against their
+`npm run check` runs every one of them, with nothing left out, in the order
+`tools/check.sh` lists. Each check that takes its file list from `git ls-files` runs
+`tools/have_files.sh` first, which fails when the list is empty: a glob that stops matching
+is an error, never a step that passes without checking anything. It fetches what it needs
+itself: gitleaks and lychee are pinned to a version and checked against their
 sha256, and the Python tools install into a virtualenv, all inside `.tools/` (gitignored).
 The first run takes a couple of minutes because of the downloads; after that it skips what
 is already there. A single check can be run on its own too (`npm run links`, `npm run
