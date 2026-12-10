@@ -2,12 +2,21 @@ name: Code checks
 
 # One command: npm run check. It fetches its own binaries and Python tools into .tools/,
 # then runs lint, format, HTML, CSS, Markdown, types, coverage, size budget, page titles,
-# Python checks, pytest, YAML with actionlint, links and the secret scan.
+# Python checks, pytest, YAML with actionlint, local links and the secret scan.
+#
+# Links: npm run check checks local paths and fragments only (lychee --offline). The
+# remote check (npm run links:web) contacts third-party hosts, so it is never
+# automatic: run it by hand here with the web_links box ticked, or locally.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      web_links:
+        description: "Also check external web links (contacts third-party hosts)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -28,3 +37,6 @@ jobs:
         run: npm ci
       - name: Every check
         run: npm run check
+      - name: Web links (manual only)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.web_links }}
+        run: npm run links:web

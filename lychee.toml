@@ -1,5 +1,7 @@
-# Link check: pages and README, internal and external. Fragments are checked by the
-# --include-fragments flag in package.json.
+# Link check: pages and README. Fragments are checked by the --include-fragments flag in
+# package.json. `npm run links`, which CI and the deploy run, passes --offline: local
+# files, paths and fragments only. `npm run links:web` drops --offline and also contacts
+# every external host, so it is manual.
 no_progress = true
 max_retries = 3
 timeout = 20
