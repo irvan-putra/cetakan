@@ -103,6 +103,161 @@ t("size_budget.js run as a script exits 0 on the real site", () => {
   assert.strictEqual(r.status, 0);
 });
 
+// --- tools/check_links.js: the link check that fails when it checked nothing ---
+const links = require("./check_links.js");
+/** @param {number} total @param {number} successful @param {number} excludes @param {number} errors */
+const report = (total, successful, excludes, errors) => ({
+  total,
+  successful,
+  excludes,
+  errors,
+});
+t("check_links.judge passes a run that checked links", () => {
+  const r = links.judge(report(3, 2, 1, 0), "", false);
+  assert.strictEqual(r.code, 0);
+  assert.match(r.message, /2 link\(s\) checked, 1 excluded/);
+  assert.match(r.message, /local only/);
+});
+t("check_links.judge says when external hosts were included", () =>
+  assert.match(
+    links.judge(report(1, 1, 0, 0), "", true).message,
+    /external hosts included/,
+  ),
+);
+t("check_links.judge fails a run that checked nothing", () => {
+  const r = links.judge(report(5, 0, 5, 0), "", false);
+  assert.strictEqual(r.code, 1);
+  assert.match(r.message, /looked at nothing/);
+  assert.match(r.message, /5 link\(s\) found, all 5 excluded/);
+});
+t("check_links.judge names broken links and fails", () => {
+  const r = links.judge(
+    Object.assign(report(2, 1, 0, 1), {
+      error_map: { "README.md": [{ url: "https://example.invalid/x" }] },
+    }),
+    "",
+    false,
+  );
+  assert.strictEqual(r.code, 1);
+  assert.match(r.message, /broken: https:\/\/example.invalid\/x in README.md/);
+  assert.match(r.message, /1 broken link/);
+});
+t("check_links.judge copes with a report that has no error map", () =>
+  assert.match(
+    links.judge(report(1, 0, 0, 1), "", false).message,
+    /1 broken link/,
+  ),
+);
+t("check_links.judge reports lychee that returned no JSON", () => {
+  const r = links.judge(undefined, "lychee: command not found\n", false);
+  assert.strictEqual(r.code, 1);
+  assert.match(r.message, /command not found/);
+});
+t("check_links.argsFor leaves --offline out only for the web run", () => {
+  assert.ok(links.argsFor(["a.md"], false).includes("--offline"));
+  assert.ok(!links.argsFor(["a.md"], true).includes("--offline"));
+  assert.deepStrictEqual(links.argsFor(["a.md"], true).slice(-1), ["a.md"]);
+});
+/** @param {string} body a shell script standing in for lychee @returns {string} its directory */
+function fakeLychee(body) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-l-"));
+  fs.writeFileSync(path.join(dir, "lychee"), "#!/bin/sh\n" + body + "\n");
+  fs.chmodSync(path.join(dir, "lychee"), 0o755);
+  return dir;
+}
+/** @returns {string} a git repository holding one Markdown file */
+function linksRepo() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-g-"));
+  spawnSync("git", ["init", "-q"], { cwd: dir });
+  fs.writeFileSync(path.join(dir, "a.md"), "[x](#y)\n");
+  spawnSync("git", ["add", "a.md"], { cwd: dir });
+  return dir;
+}
+/**
+ * Runs check_links.main in a repository with a stand-in lychee.
+ * @param {string} body the stand-in's shell script
+ * @param {string[]} argv
+ * @param {string} [dir]
+ * @returns {number}
+ */
+function linksIn(body, argv = [], dir) {
+  const repo = dir || linksRepo(),
+    shim = fakeLychee(body),
+    cwd = process.cwd(),
+    env = String(process.env.PATH),
+    log = console.error;
+  process.chdir(repo);
+  process.env.PATH = shim + ":" + env;
+  console.error = () => {};
+  try {
+    return links.main(argv);
+  } finally {
+    process.chdir(cwd);
+    process.env.PATH = env;
+    console.error = log;
+  }
+}
+t("check_links.main passes when a link was checked", () =>
+  assert.strictEqual(
+    linksIn('echo \'{"total":1,"successful":1,"excludes":0,"errors":0}\''),
+    0,
+  ),
+);
+t("check_links.main fails when every link was excluded", () =>
+  assert.strictEqual(
+    linksIn('echo \'{"total":5,"successful":0,"excludes":5,"errors":0}\''),
+    1,
+  ),
+);
+t("check_links.main fails on a broken link", () =>
+  assert.strictEqual(
+    linksIn(
+      'echo \'{"total":1,"successful":0,"excludes":0,"errors":1,"error_map":{"a.md":[{"url":"https://example.invalid"}]}}\'',
+    ),
+    1,
+  ),
+);
+t("check_links.main fails when lychee printed no JSON", () =>
+  assert.strictEqual(linksIn("echo not-json"), 1),
+);
+t("check_links.main fails when the repository tracks no pages", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-e-"));
+  spawnSync("git", ["init", "-q"], { cwd: dir });
+  assert.strictEqual(linksIn("echo '{}'", [], dir), 1);
+});
+t("check_links.main hands --web through to lychee", () => {
+  const repo = linksRepo();
+  assert.strictEqual(
+    linksIn(
+      'echo "$@" > argv.txt\necho \'{"total":1,"successful":1,"excludes":0,"errors":0}\'',
+      ["--web"],
+      repo,
+    ),
+    0,
+  );
+  const argv = fs.readFileSync(path.join(repo, "argv.txt"), "utf8");
+  assert.ok(!argv.includes("--offline"));
+  assert.match(argv, /a\.md/);
+});
+t("check_links runs as a script on this repository", () => {
+  const shim = fakeLychee(
+    'echo \'{"total":1,"successful":1,"excludes":0,"errors":0}\'',
+  );
+  const r = spawnSync(
+    process.execPath,
+    [path.join(__dirname, "check_links.js")],
+    {
+      cwd: path.join(__dirname, ".."),
+      env: Object.assign({}, process.env, {
+        PATH: shim + ":" + String(process.env.PATH),
+      }),
+      encoding: "utf8",
+    },
+  );
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /1 link\(s\) checked/);
+});
+
 // --- tools/bootstrap.js: the fetch of gitleaks, lychee and the Python tools ---
 /** @param {string} member */
 const fakeTool = (member) => ({

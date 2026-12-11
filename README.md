@@ -117,28 +117,29 @@ To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml
 
 ## What runs
 
-| Check        | Command             | What it does                                                                                                                      |
-| ------------ | ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Lint         | `npm run lint`      | ESLint, recommended rules, on the site scripts and the tools                                                                      |
-| Format       | `npm run format`    | Prettier on every file, except what `.gitignore` and `.prettierignore` list: generated output, `android/`, the lockfile           |
-| HTML         | `npm run html`      | html-validate, recommended rules                                                                                                  |
-| CSS          | `npm run css`       | stylelint on the CSS inside the pages and on `.css` files                                                                         |
-| Markdown     | `npm run markdown`  | markdownlint                                                                                                                      |
-| YAML         | `npm run yaml`      | yamllint and actionlint on the workflows                                                                                          |
-| Types        | `npm run types`     | TypeScript `--checkJs`, strict, on the site scripts and the tools. Types are written as JSDoc comments, so there is no build step |
-| Coverage     | `npm run coverage`  | Runs the JavaScript tests under c8 and fails below 100% of lines, branches and functions                                          |
-| Python       | `npm run python`    | ruff (lint and format) and pyright in strict mode on `tools/` and `tests_py/`                                                     |
-| Python tests | `npm run pytest`    | pytest under coverage.py, branch coverage, fails below 100%                                                                       |
-| Page titles  | `npm run titles`    | `tools/check_titles.py`, the demo Python script: every page needs a `<title>`                                                     |
-| Size budget  | `npm run size`      | Fails when a file in `site/` is over its byte budget, or has no budget                                                            |
-| Links        | `npm run links`     | lychee on pages and Markdown, local paths and fragments included, no external host contacted                                      |
-| Web links    | `npm run links:web` | lychee with external URLs too. Manual only: it contacts third-party hosts                                                         |
-| Secrets      | `npm run secrets`   | gitleaks with its default rules over the whole git history. Any hit fails the build                                               |
+| Check        | Command             | What it does                                                                                                                        |
+| ------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Lint         | `npm run lint`      | ESLint, recommended rules, on the site scripts and the tools                                                                        |
+| Format       | `npm run format`    | Prettier on every file, except what `.gitignore` and `.prettierignore` list: generated output, `android/`, the lockfile             |
+| HTML         | `npm run html`      | html-validate, recommended rules                                                                                                    |
+| CSS          | `npm run css`       | stylelint on the CSS inside the pages and on `.css` files                                                                           |
+| Markdown     | `npm run markdown`  | markdownlint                                                                                                                        |
+| YAML         | `npm run yaml`      | yamllint and actionlint on the workflows                                                                                            |
+| Types        | `npm run types`     | TypeScript `--checkJs`, strict, on the site scripts and the tools. Types are written as JSDoc comments, so there is no build step   |
+| Coverage     | `npm run coverage`  | Runs the JavaScript tests under c8 and fails below 100% of lines, branches and functions                                            |
+| Python       | `npm run python`    | ruff (lint and format) and pyright in strict mode on `tools/` and `tests_py/`                                                       |
+| Python tests | `npm run pytest`    | pytest under coverage.py, branch coverage, fails below 100%                                                                         |
+| Page titles  | `npm run titles`    | `tools/check_titles.py`, the demo Python script: every page needs a `<title>`                                                       |
+| Size budget  | `npm run size`      | Fails when a file in `site/` is over its byte budget, or has no budget                                                              |
+| Links        | `npm run links`     | lychee on pages and Markdown, local paths and fragments included, no external host contacted, and the step fails if it checked none |
+| Web links    | `npm run links:web` | lychee with external URLs too. Manual only: it contacts third-party hosts                                                           |
+| Secrets      | `npm run secrets`   | gitleaks with its default rules over the whole git history. Any hit fails the build                                                 |
 
 `npm run check` runs every one of them, with nothing left out, in the order
 `tools/check.sh` lists. Each check that takes its file list from `git ls-files` runs
 `tools/have_files.sh` first, which fails when the list is empty: a glob that stops matching
-is an error, never a step that passes without checking anything. It fetches what it needs
+is an error, never a step that passes without checking anything, and the link check fails
+the same way when it verified no link. It fetches what it needs
 itself: gitleaks and lychee are pinned to a version and checked against their
 sha256, and the Python tools install into a virtualenv, all inside `.tools/` (gitignored).
 The first run takes a couple of minutes because of the downloads; after that it skips what
@@ -151,7 +152,10 @@ never reaches the site.
 
 Links are checked locally by default. `npm run check` runs `npm run links`, which is
 lychee with `--offline`: local files, paths and fragments, with no request leaving the
-machine. The external check still exists as `npm run links:web`, but nothing runs it
+machine. `tools/check_links.js` wraps it and fails when the run checked no link at all, the
+same rule `tools/have_files.sh` applies to an empty file list: a link check that looked at
+nothing is an error, never a pass. The demo page carries two real local links, so a fresh
+clone has something to check on its first run. The external check still exists as `npm run links:web`, but nothing runs it
 automatically, so a project that copies this template does not contact other people's
 hosts on every push. Run it by hand when you change a citation, or from the Code checks
 workflow with the `web_links` box ticked.
