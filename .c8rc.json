@@ -1,7 +1,7 @@
 {
   "all": true,
-  "include": ["site/**/*.js", "tools/*.js", "server/*.js"],
-  "exclude": [],
+  "include": ["site/**/*.js", "tools/**/*.js", "server/**/*.js"],
+  "exclude": ["**/*.test.js", "tools/unit_tests.js"],
   "check-coverage": true,
   "lines": 100,
   "functions": 100,

@@ -14,7 +14,7 @@
     "links": "sh tools/run.sh sh -c 'sh tools/have_files.sh \"*.html\" \"*.md\" && node tools/check_links.js'",
     "links:web": "sh tools/run.sh sh -c 'sh tools/have_files.sh \"*.html\" \"*.md\" && node tools/check_links.js --web'",
     "types": "tsc -p .",
-    "coverage": "c8 node --test tools/unit_tests.js",
+    "coverage": "c8 node --test tools/unit_tests.js tools/eslint_rules/no_inventing_fallback.test.js",
     "size": "node tools/size_budget.js",
     "titles": "sh tools/run.sh python3 tools/check_titles.py",
     "python": "sh tools/run.sh sh -c 'ruff check . && ruff format --check . && pyright'",
