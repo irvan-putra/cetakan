@@ -16,5 +16,6 @@ rust/target/
 __pycache__/
 *.pyc
 
-# mise work dir, not the pinned versions
-.mise/
+# mise: the lock's dependency sidecars are committed, the rest of its work dir is not
+.mise/*
+!.mise/locks/

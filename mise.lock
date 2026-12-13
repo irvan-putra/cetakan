@@ -82,23 +82,11 @@ url = "https://nodejs.org/dist/v22.24.0/node-v22.24.0-darwin-x64.tar.gz"
 checksum = "sha256:4263b6f719b291ceec663d4416100e745429f3981e76eb97d362409e635e3366"
 url = "https://nodejs.org/dist/v22.24.0/node-v22.24.0-win-x64.zip"
 
-[[tools."pipx:coverage"]]
-version = "7.16.2"
-backend = "pipx:coverage"
-specifiers = ["7.16.2"]
-uv = { path = ".mise/locks/pipx-coverage/7.16.2", digest = "sha256:342ff318011a8a4396e904162919a3208dd8f1177b16bdc52f9d680aa8755a9d" }
-
 [[tools."pipx:pyright"]]
 version = "1.1.414"
 backend = "pipx:pyright"
 specifiers = ["1.1.414"]
 uv = { path = ".mise/locks/pipx-pyright/1.1.414", digest = "sha256:96dff697bd9dc04c6e5088fb9fed3c1230f073a7f3978e4e865319066bc7accc" }
-
-[[tools."pipx:pytest"]]
-version = "9.2.0"
-backend = "pipx:pytest"
-specifiers = ["9.2.0"]
-uv = { path = ".mise/locks/pipx-pytest/9.2.0", digest = "sha256:120b529102ed4a51df1529bea0feb94449c1a6e9eb9a07a54b9a98f2077d0776" }
 
 [[tools."pipx:ruff"]]
 version = "0.17.6"
