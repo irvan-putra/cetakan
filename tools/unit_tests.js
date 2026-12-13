@@ -489,6 +489,114 @@ t("fallback_findings fails loudly when eslint printed no JSON", () => {
   assert.match(r.stderr, /printed no JSON/);
 });
 
+// --- tools/typecheck_pages.js: one TypeScript program per page ---
+const typecheck = require("./typecheck_pages.js");
+
+t("typecheck scriptsOf takes the page's own scripts and nothing remote", () =>
+  assert.deepStrictEqual(
+    typecheck.scriptsOf(
+      '<script src="a.js"></script><script src="https://x/y.js"></script>' +
+        '<script src="/abs.js"></script><script src="b.js"></script>',
+    ),
+    ["a.js", "b.js"],
+  ),
+);
+t("typecheck pages reads every page's scripts", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-t-"));
+  fs.writeFileSync(path.join(dir, "b.html"), '<script src="b.js"></script>');
+  fs.writeFileSync(path.join(dir, "a.html"), '<script src="a.js"></script>');
+  fs.writeFileSync(path.join(dir, "notes.txt"), "not a page");
+  assert.deepStrictEqual(typecheck.pages(dir), {
+    "a.html": ["a.js"],
+    "b.html": ["b.js"],
+  });
+});
+t("typecheck programs adds one program for scripts no page loads", () => {
+  const dir = "/site";
+  const byPage = { "a.html": ["a.js"] };
+  assert.deepStrictEqual(typecheck.programs(byPage, ["a.js"], dir), [
+    { name: "a.html", files: ["/site/a.js"] },
+  ]);
+  assert.deepStrictEqual(typecheck.programs(byPage, ["a.js", "b.js"], dir), [
+    { name: "a.html", files: ["/site/a.js"] },
+    { name: "no page loads", files: ["/site/b.js"] },
+  ]);
+});
+t(
+  "typecheck configJson models a browser with the shim and no node types",
+  () => {
+    const config = JSON.parse(typecheck.configJson(["/site/a.js"]));
+    assert.deepStrictEqual(config.files, ["/site/a.js", typecheck.SHIM]);
+    assert.deepStrictEqual(config.compilerOptions.lib, ["es2022", "dom"]);
+    assert.deepStrictEqual(config.compilerOptions.types, []);
+    assert.strictEqual(config.compilerOptions.checkJs, true);
+  },
+);
+t("typecheck named puts the page in front of every line", () =>
+  assert.strictEqual(
+    typecheck.named(
+      "a.js(1,2): error TS1: x\n\nb.js(3,4): error TS2: y\n",
+      "p.html",
+    ),
+    "p.html: a.js(1,2): error TS1: x\np.html: b.js(3,4): error TS2: y",
+  ),
+);
+t(
+  "typecheck main runs one program per page and fails when one has an error",
+  () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-t-"));
+    const site = path.join(root, "site");
+    fs.mkdirSync(site);
+    fs.writeFileSync(path.join(site, "a.html"), '<script src="a.js"></script>');
+    fs.writeFileSync(path.join(site, "a.js"), "// a");
+    fs.writeFileSync(path.join(site, "orphan.js"), "// nobody loads me");
+    const log = console.log;
+    /** @type {string[]} */
+    const said = [];
+    console.log = (/** @type {unknown} */ line) => said.push(String(line));
+    /** @type {string[]} */
+    const ran = [];
+    try {
+      const clean = typecheck.main({
+        root,
+        work: path.join(root, "work"),
+        run: (config) => {
+          ran.push(path.basename(config));
+          return { status: 0, stdout: "", stderr: "" };
+        },
+      });
+      assert.strictEqual(clean, 0);
+      assert.deepStrictEqual(ran, [
+        "tsconfig.json",
+        "a-html.json",
+        "no-page-loads.json",
+      ]);
+      const broken = typecheck.main({
+        root,
+        work: path.join(root, "work"),
+        run: () => ({
+          status: 2,
+          stdout: "a.js(1,1): error TS1: x",
+          stderr: "",
+        }),
+      });
+      assert.strictEqual(broken, 1);
+    } finally {
+      console.log = log;
+    }
+    assert.match(said.join("\n"), /a\.html: a\.js\(1,1\): error TS1: x/);
+  },
+);
+t("typecheck runs as a script over this repository", () => {
+  const r = spawnSync(
+    process.execPath,
+    [path.join(__dirname, "typecheck_pages.js")],
+    { encoding: "utf8" },
+  );
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /type program\(s\), 0 with errors/);
+});
+
 // --- tools/lighthouse_entry.js: one entry per Lighthouse run, appended to the history ---
 const lighthouse = require("./lighthouse_entry.js");
 

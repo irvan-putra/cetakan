@@ -26,12 +26,12 @@ README has the detail and the table of every check. The demo runs at
 - The CI shape: one list of checks in `tools/check_groups.json`, one job per group, caches keyed by hash, a group whose inputs did not change skipped rather than passed, the coverage slices merged into one gating report, and a final job that fails when any group did.
 - The page-level size budget: every published page measured raw and gzip, per file and as a total, with a warn band that prints and passes and a page over its total failing the run.
 - The Lighthouse report: a weekly and on-demand run against the published page, one entry per run in `lighthouse/history.json` on the machine-owned `lighthouse-history` branch, and a run that reports rather than fails.
+- The type check per page: one TypeScript program per page holding only the scripts it loads, one for scripts no page loads, a node shim for the files that also run under node, and errors printed with the page they came from.
 
 ## What is open
 
-Two items, all still open, in the order they should land. Each one is a line here and a
+One item, still open, in the order they should land. Each one is a line here and a
 paragraph in its issue. A bullet rather than a number, so a line leaving this list does not
 renumber the rest and point the wrong number at the wrong issue.
 
-- The type check per page: [issue #7](https://github.com/irvan-putra/cetakan/issues/7).
 - One pinned toolchain for local and CI, with mise: [issue #8](https://github.com/irvan-putra/cetakan/issues/8).

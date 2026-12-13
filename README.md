@@ -128,7 +128,7 @@ To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml
 | CSS          | `npm run css`       | stylelint on the CSS inside the pages and on `.css` files                                                                                                         |
 | Markdown     | `npm run markdown`  | markdownlint                                                                                                                                                      |
 | YAML         | `npm run yaml`      | yamllint and actionlint on the workflows                                                                                                                          |
-| Types        | `npm run types`     | TypeScript `--checkJs`, strict, on the site scripts and the tools. Types are written as JSDoc comments, so there is no build step                                 |
+| Types        | `npm run types`     | TypeScript `--checkJs`, strict, one program per page plus the tools and the server. Types are JSDoc comments, so there is no build step                           |
 | Coverage     | `npm run coverage`  | c8 over `site/`, `server/` and `tools/`, the lint rule included, failing below 100% of statements, branches, functions and lines; test files are excluded by name |
 | Python       | `npm run python`    | ruff (lint and format) and pyright in strict mode on `tools/` and `tests_py/`                                                                                     |
 | Python tests | `npm run pytest`    | pytest under coverage.py, branch coverage, fails below 100%                                                                                                       |
@@ -349,6 +349,28 @@ is the shape the branch starts from, and the first real entry comes from the fir
 The page measured is the Pages URL built from the repository. Set the repository variable
 `LIGHTHOUSE_URLS` to measure something else, such as a custom domain, or more than one page, one
 URL per line.
+
+### The type check
+
+`npm run types` builds one TypeScript program per page: that page's own scripts and nothing else,
+with the DOM library and no node types. Two pages that load different scripts cannot see each
+other's globals, and two pages can both call a top-level `const` the same thing, which is what a
+browser allows and what one shared program forbids. A script that no page loads gets a program of
+its own, so nothing in `site/` goes unchecked.
+
+The site scripts also run under node (`tools/unit_tests.js` requires `site/app.js`), so a page
+program includes `tools/types/browser-node-shim.d.ts`, which declares the two node names they use
+(`module`, `require`) instead of pulling all of `@types/node` into a program that models a
+browser. `tsconfig.json` is the tools-and-server program, the only one with node types.
+
+A type error is printed with the page it came from in front of it:
+
+```text
+pb.html: site/pb.js(2,15): error TS2304: Cannot find name 'pickA'.
+```
+
+That line is the whole point of the split: in the single program this template used to have,
+`pickA` was a global from another page's script and the check passed.
 
 ## Android and Flutter
 
