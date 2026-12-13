@@ -5,10 +5,17 @@ const http = require("http");
 const { createHandler } = require("./app.js");
 
 /**
+ * The port to listen on: PORT when it is set, 8080 when it is not. A PORT that is not a port
+ * number stops the server with a message, rather than listening somewhere nobody asked for.
  * @param {Record<string, string | undefined>} env
  */
 function port(env) {
-  return Number(env.PORT || 8080);
+  const asked = env.PORT;
+  if (asked === undefined || asked === "") return 8080;
+  const n = Number(asked);
+  if (!Number.isInteger(n) || n < 0 || n > 65535)
+    throw new Error("PORT is not a port number: " + JSON.stringify(asked));
+  return n;
 }
 
 if (require.main === module) {

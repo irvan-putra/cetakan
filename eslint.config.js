@@ -1,6 +1,7 @@
 // Lint for the site and tool scripts. CI only; nothing here changes the page.
 const js = require("@eslint/js"),
-  globals = require("globals");
+  globals = require("globals"),
+  noInventingFallback = require("./tools/eslint_rules/no-inventing-fallback.js");
 
 // The rules that stop a failure going quiet, shared by every block below. The policy they are
 // the mechanical half of is in the README, "What a failure does".
@@ -29,7 +30,18 @@ module.exports = [
       ecmaVersion: 2022,
       globals: { ...globals.node },
     },
-    rules: { ...js.configs.recommended.rules, ...failuresSurface },
+    plugins: {
+      local: { rules: { "no-inventing-fallback": noInventingFallback } },
+    },
+    rules: {
+      ...js.configs.recommended.rules,
+      ...failuresSurface,
+      // A literal fallback on a read of state invents a value. `roots` names the state objects
+      // to watch, and cetakan reads one: `env`, in server/main.js. Point it at your own state
+      // when you clone this. It is a warning, with the count printed by `npm run fallbacks`; the
+      // rule's own header says when to make it an error.
+      "local/no-inventing-fallback": ["warn", { roots: ["env"] }],
+    },
   },
   {
     // Two files carry an empty function body on purpose. bootstrap.js's default `say` says

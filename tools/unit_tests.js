@@ -272,6 +272,107 @@ t("check_links runs as a script on this repository", () => {
   assert.match(r.stdout, /1 link\(s\) checked/);
 });
 
+// --- tools/fallback_findings.js: the count a warning sweep watches ---
+const fallbacks = require("./fallback_findings.js");
+
+/** @param {string} file @param {string | null} ruleId @returns {string} eslint's JSON shape */
+const eslintJson = (file, ruleId) =>
+  JSON.stringify([
+    {
+      filePath: file,
+      messages: [
+        { ruleId: "no-empty", line: 1, column: 1 },
+        { ruleId, line: 2, column: 3 },
+      ],
+    },
+  ]);
+
+/** @param {string} body @returns {string} a directory holding a stand-in npx */
+function fakeNpx(body) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-n-"));
+  fs.writeFileSync(path.join(dir, "npx"), "#!/bin/sh\n" + body + "\n");
+  fs.chmodSync(path.join(dir, "npx"), 0o755);
+  return dir;
+}
+
+/** @param {string} body @returns {{ status: number | null, stdout: string, stderr: string }} */
+function runFallbacks(body) {
+  const shim = fakeNpx(body);
+  return spawnSync(
+    process.execPath,
+    [path.join(__dirname, "fallback_findings.js")],
+    {
+      env: Object.assign({}, process.env, {
+        PATH: shim + ":" + String(process.env.PATH),
+      }),
+      encoding: "utf8",
+    },
+  );
+}
+
+t("fallback_findings counts only its own rule", () =>
+  assert.deepStrictEqual(
+    fallbacks.findings([
+      {
+        filePath: "/r/a.js",
+        messages: [
+          { ruleId: "no-empty", line: 1, column: 1 },
+          { ruleId: fallbacks.RULE, line: 2, column: 3 },
+        ],
+      },
+    ]),
+    [{ file: "/r/a.js", line: 2, column: 3 }],
+  ),
+);
+t("fallback_findings says 0 when nothing is left", () =>
+  assert.strictEqual(
+    fallbacks.report([], "/r"),
+    "no-inventing-fallback: 0 findings left",
+  ),
+);
+t("fallback_findings lists where the rest are", () => {
+  const text = fallbacks.report(
+    [{ file: "/r/server/main.js", line: 9, column: 4 }],
+    "/r",
+  );
+  assert.match(text, /server\/main\.js:9:4/);
+  assert.match(text, /1 finding\(s\) left/);
+});
+t("fallback_findings throws when eslint printed no JSON", () =>
+  assert.throws(() => fallbacks.parse("not json"), /printed no JSON/),
+);
+t("fallback_findings prints the count eslint reported", () => {
+  const log = console.log;
+  /** @type {string[]} */
+  const said = [];
+  console.log = (/** @type {unknown} */ line) => {
+    said.push(String(line));
+  };
+  try {
+    assert.strictEqual(
+      fallbacks.main({
+        run: () => ({ stdout: eslintJson("/r/a.js", fallbacks.RULE) }),
+      }),
+      0,
+    );
+  } finally {
+    console.log = log;
+  }
+  assert.match(said.join("\n"), /1 finding\(s\) left/);
+});
+t("fallback_findings runs as a script and counts what eslint says", () => {
+  const r = runFallbacks(
+    "echo '" + eslintJson("/r/a.js", fallbacks.RULE).replace(/'/g, "") + "'",
+  );
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /1 finding\(s\) left/);
+});
+t("fallback_findings fails loudly when eslint printed no JSON", () => {
+  const r = runFallbacks("echo not-json");
+  assert.strictEqual(r.status, 1);
+  assert.match(r.stderr, /printed no JSON/);
+});
+
 // --- tools/bootstrap.js: the fetch of gitleaks, lychee and the Python tools ---
 /** @param {string} member */
 const fakeTool = (member) => ({
@@ -705,7 +806,15 @@ t(
 
 t("server/main.js port reads PORT, and defaults to 8080", () => {
   assert.strictEqual(serverMain.port({}), 8080);
+  assert.strictEqual(serverMain.port({ PORT: "" }), 8080);
   assert.strictEqual(serverMain.port({ PORT: "9000" }), 9000);
+});
+
+t("server/main.js port stops on a PORT that is not a port", () => {
+  // The fallback this replaced was `env.PORT || 8080`, which invented a port. A bad value now
+  // says so instead of listening on NaN.
+  for (const bad of ["abc", "-1", "70000"])
+    assert.throws(() => serverMain.port({ PORT: bad }), /PORT is not a port/);
 });
 
 /** @returns {Promise<number>} a port nothing is using right now */

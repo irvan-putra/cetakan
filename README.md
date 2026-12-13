@@ -122,6 +122,7 @@ To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml
 | Check        | Command             | What it does                                                                                                                        |
 | ------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Lint         | `npm run lint`      | ESLint, recommended rules plus the four that stop a failure going quiet, on the site scripts, the tools and the server              |
+| Fallbacks    | `npm run fallbacks` | Prints how many findings the fallback rule below has left, and where. It reports and never fails                                    |
 | Format       | `npm run format`    | Prettier on every file, except what `.gitignore` and `.prettierignore` list: generated output, `android/`, the lockfile             |
 | HTML         | `npm run html`      | html-validate, recommended rules                                                                                                    |
 | CSS          | `npm run css`       | stylelint on the CSS inside the pages and on `.css` files                                                                           |
@@ -237,6 +238,31 @@ Two rules from the repo this template was extracted from are not here: `no-redec
 `builtinGlobals: false` and a custom `no-unused-vars` shape, both of which exist there because
 its scripts share one global scope. cetakan's files are separate modules, so there is nothing
 for them to catch.
+
+### The fallback rule
+
+`tools/eslint_rules/no-inventing-fallback.js` is the template's own ESLint rule, against a
+literal fallback on a read of state: `state.value || 0`, `state.list || []`. The state is the
+source of truth. When a field is missing, a literal on the right of `||` or `??` does not repair
+it: it substitutes a plausible value that the reader then takes as fact.
+
+It is narrow on purpose. It reports only when the left side is a property read rooted at one of
+the objects named in its `roots` option, and the right side is a literal, an empty object or an
+empty array. A guard, a computed fallback, or a read of something that is not state is left
+alone. `roots` is required rather than defaulted, because a rule that guesses which object is
+the state makes the mistake it reports. `eslint.config.js` points it at `env`, the one state
+object this template reads; yours goes there when you clone it.
+
+It ships as a warning, not an error, and `npm run fallbacks` prints how many findings are left
+and where, so a sweep has a number to watch instead of a wall of lint output to count by eye. The
+rule's own header says when to make it an error: when your count reaches 0 and you want it to
+stay there. Its tests are in `tools/eslint_rules/no_inventing_fallback.test.js` and run inside
+`npm run unit`, including the shapes it does not see, written down as passing cases rather than
+assumed away.
+
+It found one thing here when it landed: `Number(env.PORT || 8080)` in `server/main.js`, which
+invented a port when PORT was unset. The default is explicit now, and a PORT that is not a port
+number stops the server with a message instead of listening somewhere nobody asked for.
 
 ## Android and Flutter
 
