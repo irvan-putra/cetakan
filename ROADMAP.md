@@ -81,3 +81,17 @@ modelling what a browser actually loads.
 Done looks like: one program per page, plus one for any script no page loads, plus node shims
 for the files that also run under node; a type error names the page it came from; and a second
 page with different scripts cannot see the first page's globals.
+
+## 8. One pinned toolchain for local and CI, with mise
+
+Seven pushes in a row went red on the same small file, each at a different check, because the
+local box and the CI job were running different versions of ruff, pyright, yamllint and
+actionlint. The local gate exists and mirrors the commands, but it can only mirror the commands,
+not the versions.
+
+Done looks like: a `mise.toml` pinning node, python and the check tools; the check list as mise
+tasks in the job's order; a committed lockfile; CI installing through mise-action with the locked
+install, so the workflow no longer installs its own Python tools; `npm run check` kept as an
+alias to `mise run check` so nothing documented breaks; a fresh clone's `mise run check` and the
+CI job printing the same ruff and pyright versions; a deliberate version bump in `mise.toml`
+showing up in both places; and the README naming mise as the real entry point.
