@@ -5,6 +5,8 @@ with the checks the other repos here run, already wired up, and a demo page that
 to GitHub Pages. Make a new repo from it and the checks run from the first push. The demo
 as it ships: [vanipy.com/cetakan](https://vanipy.com/cetakan/)
 
+The roadmap is [ROADMAP.md](ROADMAP.md): one line per item, each pointing at its issue.
+
 ## Use it
 
 1. On the repo page, press **Use this template**, then **Create a new repository**. Pick a
