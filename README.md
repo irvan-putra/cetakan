@@ -139,7 +139,7 @@ To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml
 | Secrets      | `npm run secrets`   | gitleaks with its default rules over the whole git history. Any hit fails the build                                                                               |
 
 `npm run check` runs every one of them, with nothing left out, in the order
-`tools/check.sh` lists. Each check that takes its file list from `git ls-files` runs
+`tools/check_groups.json` lists. Each check that takes its file list from `git ls-files` runs
 `tools/have_files.sh` first, which fails when the list is empty: a glob that stops matching
 is an error, never a step that passes without checking anything, and the link check fails
 the same way when it verified no link. It fetches what it needs
@@ -282,6 +282,38 @@ A deliberately uncovered branch fails the run, which is worth checking once when
 Adding `if (report.total > 1000000) return ...` to `tools/check_links.js` with no test for it took
 branches to 99.5% and the run stopped with `ERROR: Coverage for branches (99.5%) does not meet
 global threshold (100%)`.
+
+### The CI shape
+
+The list of checks and their order live in one file, `tools/check_groups.json`, in five groups:
+`js` (lint, fallbacks, format, types, coverage), `web` (HTML, CSS, Markdown, size, titles,
+links, build), `python` (ruff, pyright, pytest), `yaml` (yamllint, actionlint) and `secrets`
+(gitleaks). `tools/run_group.js` runs one group, or every group for `npm run check`, so the
+local command and the workflow read the same list and cannot drift apart.
+
+`.github/workflows/code-checks.yml` runs one job per group, side by side, so the wall clock is
+the slowest group rather than the sum. A `changes` job works out which groups a push can affect,
+from the diff, using `tools/changed_groups.js`:
+
+- A group whose inputs did not change is **skipped**, and a skipped job is shown as skipped. It
+  never reports as passed.
+- A file the map does not recognise runs every group. A new kind of file is not a reason to
+  check less.
+- The secret scan always runs, because a secret can arrive in any file.
+- `android/`, `rust/`, `Dockerfile`, `compose.yaml` and `.dockerignore` run nothing here: they
+  have their own workflows.
+- A change to the machinery itself (`.github/`, `check_groups.json`, `run_group.js`,
+  `changed_groups.js`, `check.sh`) runs every group.
+
+Every cache is keyed by a hash rather than a date: `node_modules` and the npm cache by
+`package-lock.json`, `.tools/` (the pinned gitleaks and lychee, and the Python virtualenv) by
+`requirements-dev.txt` and `tools/bootstrap.js`, and pip's download cache by
+`requirements-dev.txt`. A cache hit skips the install; a miss installs.
+
+Coverage runs in the `js` job and keeps its slice; a `coverage` job downloads every slice,
+merges them into one report and does the gating there. Today there is one slice, so the merge is
+a formality, but a second one needs no new plumbing. The last job, `Every group`, fails when any
+group failed or was cancelled, and passes when every group either passed or was skipped.
 
 ## Android and Flutter
 

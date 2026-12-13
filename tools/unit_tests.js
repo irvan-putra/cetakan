@@ -419,6 +419,8 @@ t(
   },
 );
 t("run_group runs each step and stops at the first failure", () => {
+  const log = console.log;
+  console.log = () => {};
   const cfg = { groups: { a: ["one", "two"] } };
   /** @type {string[]} */
   const ran = [];
@@ -446,6 +448,7 @@ t("run_group runs each step and stops at the first failure", () => {
     3,
   );
   assert.deepStrictEqual(stopped, ["one"]);
+  console.log = log;
 });
 t("run_group runs one group as a script", () => {
   const r = runScript("run_group.js", ["js"]);
