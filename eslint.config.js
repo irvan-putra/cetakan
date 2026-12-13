@@ -1,6 +1,16 @@
 // Lint for the site and tool scripts. CI only; nothing here changes the page.
 const js = require("@eslint/js"),
   globals = require("globals");
+
+// The rules that stop a failure going quiet, shared by every block below. The policy they are
+// the mechanical half of is in the README, "What a failure does".
+const failuresSurface = {
+  "no-empty": ["error", { allowEmptyCatch: false }],
+  "no-useless-catch": "error",
+  "no-throw-literal": "error",
+  "no-empty-function": "error",
+};
+
 module.exports = [
   { ignores: [".tools/**", "_site/**", "coverage/**"] },
   {
@@ -10,7 +20,7 @@ module.exports = [
       ecmaVersion: 2022,
       globals: { ...globals.browser, module: "writable" },
     },
-    rules: { ...js.configs.recommended.rules },
+    rules: { ...js.configs.recommended.rules, ...failuresSurface },
   },
   {
     files: ["tools/**/*.js", "server/**/*.js", "eslint.config.js"],
@@ -19,6 +29,15 @@ module.exports = [
       ecmaVersion: 2022,
       globals: { ...globals.node },
     },
-    rules: { ...js.configs.recommended.rules },
+    rules: { ...js.configs.recommended.rules, ...failuresSurface },
+  },
+  {
+    // Two files carry an empty function body on purpose. bootstrap.js's default `say` says
+    // nothing until a caller gives it a logger, and the tests' stubs (a console that accepts
+    // and drops, a fake event's preventDefault) exist to be silent. Named file by file, and
+    // only the kind those stubs are written as, rather than turning the rule off for all of
+    // tools.
+    files: ["tools/bootstrap.js", "tools/unit_tests.js"],
+    rules: { "no-empty-function": ["error", { allow: ["arrowFunctions"] }] },
   },
 ];

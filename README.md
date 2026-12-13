@@ -121,7 +121,7 @@ To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml
 
 | Check        | Command             | What it does                                                                                                                        |
 | ------------ | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Lint         | `npm run lint`      | ESLint, recommended rules, on the site scripts and the tools                                                                        |
+| Lint         | `npm run lint`      | ESLint, recommended rules plus the four that stop a failure going quiet, on the site scripts, the tools and the server              |
 | Format       | `npm run format`    | Prettier on every file, except what `.gitignore` and `.prettierignore` list: generated output, `android/`, the lockfile             |
 | HTML         | `npm run html`      | html-validate, recommended rules                                                                                                    |
 | CSS          | `npm run css`       | stylelint on the CSS inside the pages and on `.css` files                                                                           |
@@ -201,6 +201,42 @@ bikeshedding: it produces churn in diffs, and it never caught a real bug. markdo
 (MD013), yamllint and ruff (E501) have the rule switched off, each with a comment saying
 why. Prettier still wraps code at its own default width when it formats, and that is its
 job, not a rule anyone argues about.
+
+### What a failure does
+
+The lint rules are the mechanical half of one policy. This is the policy itself.
+
+- A failure that can be handled is handled. One that cannot is allowed to propagate, and an
+  error that reaches the top of a script fails it. That is the right outcome, not something to
+  catch.
+- A catch that has to exist says what failed, in words a person can act on. `no-empty` with
+  `allowEmptyCatch: false` fails a `catch {}` that says nothing and does nothing.
+- A catch that only rethrows hides where the failure happened and adds nothing. `no-useless-catch`
+  fails it.
+- A specific message that already tells the reader something useful outranks a generic one, and
+  is never replaced by it. `tools/build_site.js` names the marker that is missing rather than
+  saying the build failed, and `tools/check_links.js` passes lychee's own words through instead
+  of summarising them. No rule catches this one, a review does.
+- `throw "the marker is missing"` loses the stack and reads as a value. `no-throw-literal` fails
+  it, so throw an `Error`.
+- A function that accepts and drops is a failure going quiet. `no-empty-function` fails it.
+  Where the empty body is the honest one, `eslint.config.js` names the file and the kind of
+  function: `tools/bootstrap.js`'s default `say` says nothing until a caller gives it a logger,
+  and the stubs in the tests exist to be silent. Nothing is switched off with an inline comment.
+
+`tools/unit_tests.js` drives the link checker with a lychee that fails and asserts that the
+reason reaches the error output. If a catch there starts turning the failure into a pass, that
+test goes red.
+
+One failure is turned into an answer on purpose rather than raised: `site/app.js` asks the
+server example for `/health`, and a server that is not running comes back as "nothing answered"
+on the page. That is a handled failure and the page says what happened, which is not the same
+as a swallowed one.
+
+Two rules from the repo this template was extracted from are not here: `no-redeclare` with
+`builtinGlobals: false` and a custom `no-unused-vars` shape, both of which exist there because
+its scripts share one global scope. cetakan's files are separate modules, so there is nothing
+for them to catch.
 
 ## Android and Flutter
 

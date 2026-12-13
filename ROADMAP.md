@@ -20,17 +20,18 @@ README has the detail and the table of every check. The demo runs at
 - The Android apps: Java, Kotlin and Flutter debug APKs, with their unit tests, Android Lint, `flutter analyze` and `flutter test`, built by `.github/workflows/android.yml`.
 - The Rust crate: `cargo fmt --check`, clippy with warnings as errors, the unit tests, and `cargo llvm-cov` at 100% of lines, in `.github/workflows/rust.yml`.
 - CodeQL code scanning on every push: `.github/workflows/codeql.yml`.
+- The lint rules that stop a failure going quiet: an empty catch, a catch that only rethrows, a thrown string and an empty function all fail `npm run lint`, and the policy they are half of is in the README, "What a failure does".
 
 ## What is open
 
-Eight items, all still open, in the order they should land. Each one is a line here and a
-paragraph in its issue.
+Seven items, all still open, in the order they should land. Each one is a line here and a
+paragraph in its issue. A bullet rather than a number, so a line leaving this list does not
+renumber the rest and point the wrong number at the wrong issue.
 
-1. Lint scope and rules, and the error-surfacing policy written down: [issue #1](https://github.com/irvan-putra/cetakan/issues/1).
-2. The fallback rule with its tests: [issue #2](https://github.com/irvan-putra/cetakan/issues/2).
-3. Coverage including tooling: [issue #3](https://github.com/irvan-putra/cetakan/issues/3).
-4. The CI shape: [issue #4](https://github.com/irvan-putra/cetakan/issues/4).
-5. The size guard at page level, with a warn band: [issue #5](https://github.com/irvan-putra/cetakan/issues/5).
-6. The Lighthouse report: [issue #6](https://github.com/irvan-putra/cetakan/issues/6).
-7. The type check per page: [issue #7](https://github.com/irvan-putra/cetakan/issues/7).
-8. One pinned toolchain for local and CI, with mise: [issue #8](https://github.com/irvan-putra/cetakan/issues/8).
+- The fallback rule with its tests: [issue #2](https://github.com/irvan-putra/cetakan/issues/2).
+- Coverage including tooling: [issue #3](https://github.com/irvan-putra/cetakan/issues/3).
+- The CI shape: [issue #4](https://github.com/irvan-putra/cetakan/issues/4).
+- The size guard at page level, with a warn band: [issue #5](https://github.com/irvan-putra/cetakan/issues/5).
+- The Lighthouse report: [issue #6](https://github.com/irvan-putra/cetakan/issues/6).
+- The type check per page: [issue #7](https://github.com/irvan-putra/cetakan/issues/7).
+- One pinned toolchain for local and CI, with mise: [issue #8](https://github.com/irvan-putra/cetakan/issues/8).

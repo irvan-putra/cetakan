@@ -173,6 +173,9 @@ function linksRepo() {
   spawnSync("git", ["add", "a.md"], { cwd: dir });
   return dir;
 }
+/** @type {string[]} What the last linksIn() call wrote to stderr. */
+let linksSaid = [];
+
 /**
  * Runs check_links.main in a repository with a stand-in lychee.
  * @param {string} body the stand-in's shell script
@@ -188,7 +191,10 @@ function linksIn(body, argv = [], dir) {
     log = console.error;
   process.chdir(repo);
   process.env.PATH = shim + ":" + env;
-  console.error = () => {};
+  linksSaid = [];
+  console.error = (/** @type {unknown} */ line) => {
+    linksSaid.push(String(line));
+  };
   try {
     return links.main(argv);
   } finally {
@@ -220,6 +226,14 @@ t("check_links.main fails on a broken link", () =>
 t("check_links.main fails when lychee printed no JSON", () =>
   assert.strictEqual(linksIn("echo not-json"), 1),
 );
+t("check_links.main fails with the reason when lychee itself fails", () => {
+  // The policy, as a test: a check that cannot run fails the run and says what broke. A catch
+  // that turned this into a pass, or dropped lychee's words, fails here.
+  const code = linksIn('echo "lychee: could not read lychee.toml" >&2; exit 3');
+  assert.strictEqual(code, 1);
+  assert.match(linksSaid.join("\n"), /lychee did not return a report/);
+  assert.match(linksSaid.join("\n"), /could not read lychee\.toml/);
+});
 t("check_links.main fails when the repository tracks no pages", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-e-"));
   spawnSync("git", ["init", "-q"], { cwd: dir });
