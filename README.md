@@ -133,7 +133,7 @@ To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml
 | Python       | `npm run python`    | ruff (lint and format) and pyright in strict mode on `tools/` and `tests_py/`                                                                                     |
 | Python tests | `npm run pytest`    | pytest under coverage.py, branch coverage, fails below 100%                                                                                                       |
 | Page titles  | `npm run titles`    | `tools/check_titles.py`, the demo Python script: every page needs a `<title>`                                                                                     |
-| Size budget  | `npm run size`      | Fails when a file in `site/` is over its byte budget, or has no budget                                                                                            |
+| Size budget  | `npm run size`      | Builds the site and measures every published page, raw and gzip, per file and as a total. Over a page total fails; in the warn band it warns and passes           |
 | Links        | `npm run links`     | lychee on pages and Markdown, local paths and fragments included, no external host contacted, and the step fails if it checked none                               |
 | Web links    | `npm run links:web` | lychee with external URLs too. Manual only: it contacts third-party hosts                                                                                         |
 | Secrets      | `npm run secrets`   | gitleaks with its default rules over the whole git history. Any hit fails the build                                                                               |
@@ -314,6 +314,20 @@ Coverage runs in the `js` job and keeps its slice; a `coverage` job downloads ev
 merges them into one report and does the gating there. Today there is one slice, so the merge is
 a formality, but a second one needs no new plumbing. The last job, `Every group`, fails when any
 group failed or was cancelled, and passes when every group either passed or was skipped.
+
+### The size budget
+
+`npm run size` builds the site and measures what a phone actually downloads for each published
+page: the page and the scripts and stylesheets it loads, raw and gzip, per file and as a total
+for the page. The totals are what the budget gates, because raw bytes per file is not what a
+phone downloads, and a page can grow in gzip weight while no single file crosses its own budget.
+
+`tools/size_budget.json` holds each page's budget and two numbers: `headroom_pct` (the budget is
+today's size plus that much, 15%) and `warn_pct` (90%). A page in the warn band prints a warning
+and passes, so growth is visible before it is a breach; a page over its total fails the run. A
+page with no budget, or a budget for a page that is no longer published, fails too: growth has to
+be a choice someone wrote down. `npm run size -- --write` rebuilds the site and refreshes the
+numbers from that build.
 
 ## Android and Flutter
 

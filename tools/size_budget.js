@@ -1,75 +1,214 @@
 #!/usr/bin/env node
-// Size budget: raw bytes per file in site/ against tools/size_budget.json. Fails when a file
-// is over its budget, or when a file in site/ has no budget at all (so growth is a choice).
-// `--write` sets each budget to today's size plus the headroom. Run: npm run size
+// Size budget at page level: what a phone actually downloads for each published page, raw and
+// gzip, per file and as a total for the page. A page over its total fails the run; a page in the
+// warn band prints a warning and passes, so growth is noticed before it is a breach.
+// `--write` builds the site and writes today's numbers plus the headroom. Run: npm run size
 const fs = require("fs"),
-  path = require("path");
-const SITE = path.join(__dirname, "..", "site");
-const CONFIG = path.join(__dirname, "size_budget.json");
+  path = require("path"),
+  zlib = require("zlib"),
+  buildSite = require("./build_site.js");
 
-/** @typedef {Record<string, number>} Sizes */
-/** @typedef {{ headroom_pct: number, files: Sizes }} Config */
+const ROOT = path.join(__dirname, ".."),
+  SITE = path.join(ROOT, "site"),
+  OUT = path.join(ROOT, "_site"),
+  CONFIG = path.join(__dirname, "size_budget.json");
+
+/** @typedef {{ raw: number, gzip: number }} Sizes */
+/** @typedef {{ total: Sizes, files: Record<string, Sizes> }} PageSizes */
+/** @typedef {{ headroom_pct: number, warn_pct?: number, pages: Record<string, PageSizes> }} Config */
+
+/**
+ * The files a page loads: its scripts, and its stylesheets. Same-directory references only,
+ * which is all a template's flat site/ has.
+ * @param {string} html the page source
+ * @returns {string[]} the file names
+ */
+function assetsOf(html) {
+  /** @type {string[]} */
+  const names = [];
+  const patterns = [
+    /<script[^>]+src="([^"]+)"/g,
+    /<link[^>]+rel="stylesheet"[^>]+href="([^"]+)"/g,
+  ];
+  for (const pattern of patterns)
+    for (const match of html.matchAll(pattern))
+      if (!/^[a-z]+:|^\//i.test(match[1])) names.push(match[1]);
+  return names;
+}
 
 /**
  * @param {string} dir
+ * @param {string} name
  * @returns {Sizes}
  */
-function measure(dir) {
-  /** @type {Sizes} */
-  const sizes = {};
-  for (const f of fs.readdirSync(dir))
-    sizes[f] = fs.statSync(path.join(dir, f)).size;
-  return sizes;
+function sizeOf(dir, name) {
+  const body = fs.readFileSync(path.join(dir, name));
+  return { raw: body.length, gzip: zlib.gzipSync(body, { level: 9 }).length };
 }
+
 /**
- * @param {Sizes} sizes
- * @param {{ files: Sizes }} config
- * @returns {string[]}
+ * @param {string} dir
+ * @param {string} page
+ * @returns {PageSizes}
  */
-function check(sizes, config) {
-  /** @type {string[]} */
-  const problems = [];
-  for (const [f, size] of Object.entries(sizes)) {
-    const budget = config.files[f];
-    if (budget === undefined)
-      problems.push(f + ": no budget (" + size + " bytes)");
-    else if (size > budget)
-      problems.push(f + ": " + size + " bytes, budget " + budget);
-  }
-  for (const f of Object.keys(config.files))
-    if (!(f in sizes)) problems.push(f + ": budgeted but not in site/");
-  return problems;
+function measurePage(dir, page) {
+  /** @type {Record<string, Sizes>} */
+  const files = {};
+  const html = fs.readFileSync(path.join(dir, page), "utf8");
+  for (const name of [page, ...assetsOf(html)]) files[name] = sizeOf(dir, name);
+  const total = Object.values(files).reduce(
+    (sum, size) => ({ raw: sum.raw + size.raw, gzip: sum.gzip + size.gzip }),
+    { raw: 0, gzip: 0 },
+  );
+  return { total, files };
 }
+
 /**
- * @param {Sizes} sizes
+ * Every page in a built site, measured.
+ * @param {string} dir
+ * @returns {Record<string, PageSizes>}
+ */
+function measure(dir) {
+  /** @type {Record<string, PageSizes>} */
+  const pages = {};
+  for (const name of fs.readdirSync(dir).sort())
+    if (name.endsWith(".html")) pages[name] = measurePage(dir, name);
+  return pages;
+}
+
+/**
+ * @param {Record<string, PageSizes>} pages
+ * @param {Config} config
+ * @returns {{ problems: string[], warnings: string[] }}
+ */
+function check(pages, config) {
+  /** @type {string[]} */
+  const problems = [],
+    /** @type {string[]} */
+    warnings = [];
+  const warn = config.warn_pct ?? 90;
+  for (const [page, measured] of Object.entries(pages)) {
+    const budget = config.pages[page];
+    if (!budget) {
+      problems.push(page + ": no budget (" + measured.total.raw + " bytes)");
+      continue;
+    }
+    for (const kind of /** @type {const} */ (["raw", "gzip"])) {
+      const used = measured.total[kind],
+        allowed = budget.total[kind];
+      const share = Math.round((used / allowed) * 100);
+      if (used > allowed)
+        problems.push(
+          page + ": " + kind + " " + used + " is over its budget of " + allowed,
+        );
+      else if (share >= warn)
+        warnings.push(page + ": " + kind + " at " + share + "% of its budget");
+    }
+  }
+  for (const page of Object.keys(config.pages))
+    if (!(page in pages)) problems.push(page + ": budgeted but not published");
+  return { problems, warnings };
+}
+
+/**
+ * @param {Record<string, PageSizes>} pages
  * @param {Config} config
  * @returns {Config}
  */
-function write(sizes, config) {
-  /** @type {Sizes} */
-  const files = {};
-  for (const [f, size] of Object.entries(sizes))
-    files[f] = Math.ceil((size * (100 + config.headroom_pct)) / 100);
-  return { headroom_pct: config.headroom_pct, files };
+function write(pages, config) {
+  /** @type {Record<string, PageSizes>} */
+  const out = {};
+  for (const [page, measured] of Object.entries(pages))
+    out[page] = {
+      total: {
+        raw: Math.ceil(
+          (measured.total.raw * (100 + config.headroom_pct)) / 100,
+        ),
+        gzip: Math.ceil(
+          (measured.total.gzip * (100 + config.headroom_pct)) / 100,
+        ),
+      },
+      files: measured.files,
+    };
+  return {
+    headroom_pct: config.headroom_pct,
+    warn_pct: config.warn_pct ?? 90,
+    pages: out,
+  };
 }
+
+/**
+ * @param {Record<string, PageSizes>} pages
+ * @returns {string}
+ */
+function report(pages) {
+  const lines = [];
+  for (const [page, measured] of Object.entries(pages)) {
+    for (const [name, size] of Object.entries(measured.files))
+      lines.push("  " + name + "  raw " + size.raw + "  gzip " + size.gzip);
+    lines.push(
+      page +
+        "  total raw " +
+        measured.total.raw +
+        "  gzip " +
+        measured.total.gzip,
+    );
+  }
+  return lines.join("\n");
+}
+
 /**
  * @param {string[]} argv
+ * @param {{ build?: () => void, dir?: string, configPath?: string }} [opts]
  * @returns {number}
  */
-function main(argv) {
-  const config = JSON.parse(fs.readFileSync(CONFIG, "utf8"));
-  const sizes = measure(SITE);
+function main(argv, opts) {
+  const o = Object.assign(
+    {
+      build: () =>
+        buildSite.build(
+          SITE,
+          OUT,
+          fs.readFileSync(path.join(ROOT, "README.md"), "utf8"),
+        ),
+      dir: OUT,
+      configPath: CONFIG,
+    },
+    opts,
+  );
+  o.build();
+  const pages = measure(o.dir);
+  const config = JSON.parse(fs.readFileSync(o.configPath, "utf8"));
+  console.log(report(pages));
   if (argv.includes("--write")) {
     fs.writeFileSync(
-      CONFIG,
-      JSON.stringify(write(sizes, config), null, 2) + "\n",
+      o.configPath,
+      JSON.stringify(write(pages, config), null, 2) + "\n",
     );
+    console.log("size budget: wrote " + Object.keys(pages).length + " page(s)");
     return 0;
   }
-  const problems = check(sizes, config);
+  const { problems, warnings } = check(pages, config);
+  for (const w of warnings) console.log("warning: " + w);
   for (const p of problems) console.log(p);
-  console.log(problems.length + " size budget breaches");
+  console.log(
+    problems.length +
+      " size budget breaches, " +
+      warnings.length +
+      " warning(s)",
+  );
   return problems.length ? 1 : 0;
 }
-if (require.main === module) process.exit(main(process.argv.slice(2)));
-module.exports = { measure, check, write, main };
+
+if (require.main === module) process.exitCode = main(process.argv.slice(2));
+
+module.exports = {
+  assetsOf,
+  sizeOf,
+  measurePage,
+  measure,
+  check,
+  write,
+  report,
+  main,
+};

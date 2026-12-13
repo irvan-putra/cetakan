@@ -24,14 +24,14 @@ README has the detail and the table of every check. The demo runs at
 - The fallback rule: `tools/eslint_rules/no-inventing-fallback.js` fails a literal fallback on a read of state, with its own tests in `npm run unit` and the count printed by `npm run fallbacks`. It is a warning, and the rule's header says when to make it an error.
 - The coverage gate over everything it should measure: c8 over `site/`, `server/` and `tools/` including the lint rule, with the test files excluded by name and an uncovered branch failing the run.
 - The CI shape: one list of checks in `tools/check_groups.json`, one job per group, caches keyed by hash, a group whose inputs did not change skipped rather than passed, the coverage slices merged into one gating report, and a final job that fails when any group did.
+- The page-level size budget: every published page measured raw and gzip, per file and as a total, with a warn band that prints and passes and a page over its total failing the run.
 
 ## What is open
 
-Four items, all still open, in the order they should land. Each one is a line here and a
+Three items, all still open, in the order they should land. Each one is a line here and a
 paragraph in its issue. A bullet rather than a number, so a line leaving this list does not
 renumber the rest and point the wrong number at the wrong issue.
 
-- The size guard at page level, with a warn band: [issue #5](https://github.com/irvan-putra/cetakan/issues/5).
 - The Lighthouse report: [issue #6](https://github.com/irvan-putra/cetakan/issues/6).
 - The type check per page: [issue #7](https://github.com/irvan-putra/cetakan/issues/7).
 - One pinned toolchain for local and CI, with mise: [issue #8](https://github.com/irvan-putra/cetakan/issues/8).
