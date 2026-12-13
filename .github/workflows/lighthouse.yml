@@ -1,0 +1,74 @@
+name: Lighthouse
+
+# Weekly, and on demand: measures the published page as a browser sees it, and records one entry
+# per run (performance score, largest contentful paint, total blocking time, cumulative layout
+# shift) in lighthouse/history.json on the machine-owned branch `lighthouse-history`.
+#
+# The run reports. A low score never fails it, and nothing here gates a deploy. Only a Lighthouse
+# that cannot run at all fails, because then there is no entry to record.
+#
+# Why a branch and not main: main's history is Irvan's, authored by him. A scheduled workflow that
+# appended to a file on main would need either a bot commit on main or a commit in his name that
+# he did not write. The history branch is machine-owned: authored and committed by
+# github-actions[bot], and main is untouched.
+#
+# The page measured is the Pages URL built from the repository, unless the repository variable
+# LIGHTHOUSE_URLS says otherwise (a custom domain, or more than one page, one URL per line).
+on:
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  lighthouse:
+    name: Measure the published page
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+      - name: Measure the pages
+        id: pages
+        uses: treosh/lighthouse-ci-action@v12
+        with:
+          urls: ${{ vars.LIGHTHOUSE_URLS || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
+          runs: 1
+          uploadArtifacts: true
+      - name: Keep what the next steps need outside the checkout
+        run: |
+          cp tools/lighthouse_entry.js /tmp/lighthouse_entry.js
+          cp lighthouse/history.json /tmp/history-seed.json
+          node /tmp/lighthouse_entry.js entry .lighthouseci > /tmp/entry.json
+          cat /tmp/entry.json
+      - name: Add the entry to the history branch
+        run: |
+          set -eu
+          branch=lighthouse-history
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null 2>&1; then
+            git fetch --depth=1 origin "$branch"
+            git checkout -B "$branch" FETCH_HEAD
+          else
+            git checkout --orphan "$branch"
+            git rm -rf --quiet .
+          fi
+          mkdir -p lighthouse
+          if [ ! -f lighthouse/history.json ]; then cp /tmp/history-seed.json lighthouse/history.json; fi
+          node /tmp/lighthouse_entry.js append lighthouse/history.json /tmp/entry.json
+          git add lighthouse/history.json
+          git commit -m "lighthouse: entry for $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push origin "$branch"
+      - name: Say where the history is
+        run: |
+          {
+            echo "### Lighthouse"
+            echo ""
+            echo "One entry per measured page, added to the \`lighthouse-history\` branch:"
+            echo ""
+            echo '```'
+            cat /tmp/entry.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

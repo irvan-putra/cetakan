@@ -489,6 +489,122 @@ t("fallback_findings fails loudly when eslint printed no JSON", () => {
   assert.match(r.stderr, /printed no JSON/);
 });
 
+// --- tools/lighthouse_entry.js: one entry per Lighthouse run, appended to the history ---
+const lighthouse = require("./lighthouse_entry.js");
+
+/**
+ * @param {Record<string, unknown>} lhr
+ * @returns {string} a directory holding one Lighthouse result
+ */
+function lhrDir(lhr) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-lh-"));
+  fs.writeFileSync(path.join(dir, "lhr-1.json"), JSON.stringify(lhr));
+  return dir;
+}
+
+/** @type {Record<string, unknown>} a result shaped like Lighthouse's */
+const lhr = {
+  fetchTime: "2026-12-14T03:24:00Z",
+  finalDisplayedUrl: "https://example.test/",
+  categories: { performance: { score: 0.98 } },
+  audits: {
+    "largest-contentful-paint": { numericValue: 1200 },
+    "total-blocking-time": { numericValue: 30 },
+    "cumulative-layout-shift": { numericValue: 0.01 },
+  },
+};
+
+t(
+  "lighthouse_entry reads a result into one entry and skips other files",
+  () => {
+    const dir = lhrDir(lhr);
+    fs.writeFileSync(path.join(dir, "manifest.json"), "{}");
+    assert.deepStrictEqual(lighthouse.entries(dir), [
+      {
+        at: "2026-12-14T03:24:00Z",
+        url: "https://example.test/",
+        score: 0.98,
+        lcp_ms: 1200,
+        tbt_ms: 30,
+        cls: 0.01,
+      },
+    ]);
+  },
+);
+t(
+  "lighthouse_entry falls back to finalUrl and fails when nothing was measured",
+  () => {
+    const dir = lhrDir(
+      Object.assign({}, lhr, {
+        finalDisplayedUrl: undefined,
+        finalUrl: "https://example.test/y",
+      }),
+    );
+    assert.strictEqual(
+      lighthouse.entries(dir)[0].url,
+      "https://example.test/y",
+    );
+    assert.throws(
+      () =>
+        lighthouse.entries(
+          fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-lh-")),
+        ),
+      /nothing to record/,
+    );
+  },
+);
+t(
+  "lighthouse_entry appends, starting a history when the file is not there",
+  () => {
+    const file = path.join(
+      fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-lh-")),
+      "history.json",
+    );
+    /** @type {any} */
+    const entry = { at: "a", url: "u", score: 1, lcp_ms: 1, tbt_ms: 1, cls: 0 };
+    assert.strictEqual(lighthouse.append(file, [entry]).runs.length, 1);
+    assert.strictEqual(lighthouse.append(file, [entry]).runs.length, 2);
+    assert.strictEqual(
+      JSON.parse(fs.readFileSync(file, "utf8")).runs.length,
+      2,
+    );
+  },
+);
+t(
+  "lighthouse_entry runs as a script, and refuses a mode it does not have",
+  () => {
+    const dir = lhrDir(lhr);
+    const entryFile = path.join(dir, "entry.json");
+    const historyFile = path.join(dir, "history.json");
+    const wrote = spawnSync(
+      process.execPath,
+      [path.join(__dirname, "lighthouse_entry.js"), "entry", dir],
+      { encoding: "utf8" },
+    );
+    assert.strictEqual(wrote.status, 0);
+    fs.writeFileSync(entryFile, wrote.stdout);
+    const appended = spawnSync(
+      process.execPath,
+      [
+        path.join(__dirname, "lighthouse_entry.js"),
+        "append",
+        historyFile,
+        entryFile,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.strictEqual(appended.status, 0);
+    assert.match(appended.stdout, /1 run\(s\) in/);
+    const bad = spawnSync(
+      process.execPath,
+      [path.join(__dirname, "lighthouse_entry.js"), "nonsense"],
+      { encoding: "utf8" },
+    );
+    assert.strictEqual(bad.status, 1);
+    assert.match(bad.stderr, /use `entry <dir>` or `append/);
+  },
+);
+
 // --- tools/run_group.js and tools/changed_groups.js: the list the local command and CI share ---
 const runGroup = require("./run_group.js");
 const changed = require("./changed_groups.js");

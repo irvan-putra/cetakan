@@ -329,6 +329,27 @@ page with no budget, or a budget for a page that is no longer published, fails t
 be a choice someone wrote down. `npm run size -- --write` rebuilds the site and refreshes the
 numbers from that build.
 
+### Lighthouse
+
+`.github/workflows/lighthouse.yml` measures the published page as a browser sees it, weekly and on
+demand. It records one entry per run in `lighthouse/history.json` on the machine-owned branch
+`lighthouse-history`: performance score, largest contentful paint, total blocking time and
+cumulative layout shift, per page. It is not part of `npm run check`, because it needs a browser
+and a published page rather than a checkout.
+
+The run reports. A low score never fails it, and nothing here gates a deploy; only a Lighthouse
+that cannot run at all fails, because then there is nothing to record.
+
+The history lives on that branch rather than on `main` for a reason: `main`'s history is Irvan's,
+authored by him, and a scheduled workflow that appended to a file on `main` would need either a
+bot commit on `main` or a commit in his name that he did not write. The branch is authored and
+committed by `github-actions[bot]`, and `main` is untouched. `lighthouse/history.json` on `main`
+is the shape the branch starts from, and the first real entry comes from the first real run.
+
+The page measured is the Pages URL built from the repository. Set the repository variable
+`LIGHTHOUSE_URLS` to measure something else, such as a custom domain, or more than one page, one
+URL per line.
+
 ## Android and Flutter
 
 `android/` holds three small demo apps, each a real project that builds a debug APK:
