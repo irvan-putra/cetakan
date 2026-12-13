@@ -97,6 +97,14 @@ run = "node tools/build_site.js"
 [tasks.unit]
 run = "node --test tools/unit_tests.js tools/eslint_rules/no_inventing_fallback.test.js"
 
+# The two groups the CI jobs run as a whole. Each runs the same steps, in the same order, that
+# `mise run check` runs for that group: tools/check_groups.json is the list.
+[tasks.js]
+run = "node tools/run_group.js js"
+
+[tasks.web]
+run = "node tools/run_group.js web"
+
 [tasks.check]
 description = "Every check, in the order tools/check_groups.json lists them"
 run = "sh tools/check.sh"
