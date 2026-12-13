@@ -5,14 +5,17 @@ name: Code checks
 # which groups a push can affect; a group whose inputs did not change is skipped and reports as
 # skipped, never as passed. The last job fails if any group failed or was cancelled.
 #
-# Every cache is keyed by a hash: node_modules and the npm cache by package-lock.json, the
-# fetched binaries and the Python tools in .tools/ by requirements-dev.txt and
-# tools/bootstrap.js (which holds the pinned versions), and pip's download cache by
-# requirements-dev.txt. A cache miss installs; a hit skips the install.
+# Every tool comes from mise.toml, installed with `mise install --locked`, so this job runs the
+# same ruff, pyright, yamllint and actionlint versions as a fresh clone on a laptop. That was the
+# point of the migration: seven pushes in a row once went red on the same file, each at a
+# different check, because the local box and CI disagreed about versions.
+#
+# Caches are keyed by a hash: mise's installs by mise.lock, node_modules and the npm cache by
+# package-lock.json, pip's download cache by mise.toml, and the fetched binaries in .tools/bin by
+# tools/bootstrap.js, which holds their pinned versions and checksums.
 #
 # Coverage: the js job runs the tests under c8 and keeps the slice, and the `coverage` job
-# downloads every slice and merges them into one report that does the gating. Today there is one
-# slice, so the merge is a formality; it is here so adding a second slice needs no new plumbing.
+# downloads every slice and merges them into one report that does the gating.
 #
 # Links: npm run check checks local paths and fragments only (lychee --offline). The remote check
 # (npm run links:web) contacts third-party hosts, so it is never automatic: run it by hand here
@@ -47,6 +50,12 @@ jobs:
         with:
           # The diff needs the base commit, and the secret scan reads every commit.
           fetch-depth: 0
+      - name: Install the pinned toolchain
+        uses: jdx/mise-action@v2
+        with:
+          install: false
+      - name: Install what mise.lock pins
+        run: mise install --locked
       - name: Work out which groups this push can affect
         id: groups
         run: |
@@ -71,11 +80,17 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@v6
-      - name: Set up Node
-        uses: actions/setup-node@v6
+      - name: Install the pinned toolchain
+        uses: jdx/mise-action@v2
         with:
-          node-version: 22
-          cache: npm
+          install: false
+      - name: Install what mise.lock pins
+        run: mise install --locked
+      - name: Restore the npm cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Restore node_modules
         id: modules
         uses: actions/cache@v4
@@ -86,7 +101,7 @@ jobs:
         if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
       - name: Lint, fallbacks, format, types, coverage
-        run: node tools/run_group.js js
+        run: mise run js
       - name: Keep the coverage slice
         uses: actions/upload-artifact@v4
         with:
@@ -102,17 +117,12 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@v6
-      - name: Set up Node
-        uses: actions/setup-node@v6
+      - name: Install the pinned toolchain
+        uses: jdx/mise-action@v2
         with:
-          node-version: 22
-          cache: npm
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
+          install: false
+      - name: Install what mise.lock pins
+        run: mise install --locked
       - name: Restore node_modules
         id: modules
         uses: actions/cache@v4
@@ -122,13 +132,13 @@ jobs:
       - name: Install dev tools
         if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
-      - name: Restore the fetched binaries and the Python tools
+      - name: Restore the fetched binaries
         uses: actions/cache@v4
         with:
-          path: .tools
-          key: tools-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'tools/bootstrap.js') }}
+          path: .tools/bin
+          key: binaries-${{ runner.os }}-${{ hashFiles('tools/bootstrap.js') }}
       - name: HTML, CSS, Markdown, size, titles, links, build
-        run: node tools/run_group.js web
+        run: mise run web
 
   python:
     name: Python
@@ -138,23 +148,21 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@v6
-      - name: Set up Node
-        uses: actions/setup-node@v6
+      - name: Install the pinned toolchain
+        uses: jdx/mise-action@v2
         with:
-          node-version: 22
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - name: Restore the fetched binaries and the Python tools
+          install: false
+      - name: Install what mise.lock pins
+        run: mise install --locked
+      - name: Restore the pip cache
         uses: actions/cache@v4
         with:
-          path: .tools
-          key: tools-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'tools/bootstrap.js') }}
-      - name: ruff, pyright and pytest
-        run: node tools/run_group.js python
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ hashFiles('mise.toml') }}
+      - name: ruff and pyright, with their versions printed
+        run: mise run python
+      - name: pytest under coverage
+        run: mise run pytest
 
   yaml:
     name: YAML and workflows
@@ -164,23 +172,14 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@v6
-      - name: Set up Node
-        uses: actions/setup-node@v6
+      - name: Install the pinned toolchain
+        uses: jdx/mise-action@v2
         with:
-          node-version: 22
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - name: Restore the fetched binaries and the Python tools
-        uses: actions/cache@v4
-        with:
-          path: .tools
-          key: tools-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'tools/bootstrap.js') }}
+          install: false
+      - name: Install what mise.lock pins
+        run: mise install --locked
       - name: yamllint and actionlint
-        run: node tools/run_group.js yaml
+        run: mise run yaml
 
   secrets:
     name: Secret scan
@@ -193,17 +192,19 @@ jobs:
         with:
           # gitleaks reads every commit, so a shallow clone is not enough.
           fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@v6
+      - name: Install the pinned toolchain
+        uses: jdx/mise-action@v2
         with:
-          node-version: 22
-      - name: Restore the fetched binaries and the Python tools
+          install: false
+      - name: Install what mise.lock pins
+        run: mise install --locked
+      - name: Restore the fetched binaries
         uses: actions/cache@v4
         with:
-          path: .tools
-          key: tools-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'tools/bootstrap.js') }}
+          path: .tools/bin
+          key: binaries-${{ runner.os }}-${{ hashFiles('tools/bootstrap.js') }}
       - name: gitleaks over the whole history
-        run: node tools/run_group.js secrets
+        run: mise run secrets
 
   coverage:
     name: Coverage, merged
@@ -213,11 +214,12 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@v6
-      - name: Set up Node
-        uses: actions/setup-node@v6
+      - name: Install the pinned toolchain
+        uses: jdx/mise-action@v2
         with:
-          node-version: 22
-          cache: npm
+          install: false
+      - name: Install what mise.lock pins
+        run: mise install --locked
       - name: Restore node_modules
         id: modules
         uses: actions/cache@v4
@@ -269,4 +271,4 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.web_links }}
         run: |
           npm ci
-          npm run links:web
+          mise run links:web

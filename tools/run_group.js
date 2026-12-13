@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 // Runs one group of checks, or every group, in the order tools/check_groups.json lists them.
+// Each step is a mise task from mise.toml, so the command and the tool versions come from the
+// same pinned file the CI job installs.
 // The list lives in one place so the local command and the CI jobs cannot drift apart: CI runs
 // one group per job, and `npm run check` runs them all, in the same order, from the same file.
 //   node tools/run_group.js all     every group, in order (what npm run check runs)
@@ -46,8 +48,7 @@ function main(name, opts) {
     {
       cfg: config(),
       run: (/** @type {string} */ step) =>
-        spawnSync("npm", ["run", "--silent", step], { stdio: "inherit" })
-          .status ?? 1,
+        spawnSync("mise", ["run", step], { stdio: "inherit" }).status ?? 1,
     },
     opts,
   );

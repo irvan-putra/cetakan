@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Fetches the binaries and Python tools the checks need, once, into .tools/ (gitignored).
-// Pinned versions, sha256 checked. Safe to run every time: what is already there is skipped.
-// The npm scripts reach it through tools/run.sh, so any check can run on its own.
+// Fetches the binaries the checks need, once, into .tools/ (gitignored). Pinned versions,
+// sha256 checked. Safe to run every time: what is already there is skipped.
+// The Python tools are not here: mise installs those from mise.toml, at the same versions the
+// CI job gets, which is the point of pinning them in one file.
 const crypto = require("crypto"),
   fs = require("fs"),
   http = require("http"),
@@ -85,22 +86,6 @@ async function ensureBinary(tool, o) {
   o.say("fetched " + tool.name + " " + tool.version);
 }
 
-/** @param {any} o */
-function ensurePython(o) {
-  const ready = path.join(o.venv, ".ready");
-  if (fs.existsSync(ready)) return o.say("have the Python tools");
-  o.say("installing the Python tools into .tools/venv");
-  if (!fs.existsSync(o.venv)) o.run("python3", ["-m", "venv", o.venv]);
-  o.run(path.join(o.venv, "bin", "pip"), [
-    "install",
-    "--quiet",
-    "-r",
-    path.join(o.root, "requirements-dev.txt"),
-  ]);
-  fs.mkdirSync(o.venv, { recursive: true });
-  fs.writeFileSync(ready, "");
-}
-
 /**
  * @param {any} [opts]
  */
@@ -110,7 +95,6 @@ async function main(opts) {
       root: ROOT,
       tools: path.join(ROOT, ".tools"),
       bin: path.join(ROOT, ".tools", "bin"),
-      venv: path.join(ROOT, ".tools", "venv"),
       platform: process.platform,
       arch: process.arch,
       quiet: false,
@@ -123,7 +107,6 @@ async function main(opts) {
   if (!o.quiet) o.say = console.log;
   fs.mkdirSync(o.bin, { recursive: true });
   for (const tool of BINARIES) await ensureBinary(tool, o);
-  ensurePython(o);
   o.say("tools are ready in .tools/");
 }
 
@@ -146,7 +129,6 @@ module.exports = {
   sha256,
   get,
   ensureBinary,
-  ensurePython,
   main,
   cli,
 };

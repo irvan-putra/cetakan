@@ -15,3 +15,6 @@ rust/target/
 .coverage
 __pycache__/
 *.pyc
+
+# mise work dir, not the pinned versions
+.mise/

@@ -39,7 +39,7 @@ const INPUTS = {
     ".markdownlint-cli2.jsonc",
   ],
   python: [
-    "requirements-dev.txt",
+    "mise.toml",
     "ruff.toml",
     "pyrightconfig.json",
     "pytest.ini",
@@ -54,6 +54,8 @@ const INPUTS = {
 // A change here means the machinery itself changed, so every group runs.
 const MACHINERY = [
   ".github/",
+  "mise.toml",
+  "mise.lock",
   "tools/check_groups.json",
   "tools/run_group.js",
   "tools/changed_groups.js",

@@ -4,13 +4,13 @@
   "pages": {
     "index.html": {
       "total": {
-        "raw": 44340,
-        "gzip": 15248
+        "raw": 51025,
+        "gzip": 17457
       },
       "files": {
         "index.html": {
-          "raw": 34314,
-          "gzip": 11591
+          "raw": 40127,
+          "gzip": 13512
         },
         "app.js": {
           "raw": 4242,

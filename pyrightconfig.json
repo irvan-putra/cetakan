@@ -1,5 +1,7 @@
 {
   "include": ["tools", "tests_py"],
   "extraPaths": ["tools"],
+  "venvPath": ".tools",
+  "venv": "venv",
   "typeCheckingMode": "strict"
 }

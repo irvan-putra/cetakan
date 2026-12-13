@@ -717,11 +717,11 @@ t(
 const runGroup = require("./run_group.js");
 const changed = require("./changed_groups.js");
 
-/** @param {string} body @returns {string} a directory holding a stand-in npm */
-function fakeNpm(body) {
+/** @param {string} body @returns {string} a directory holding a stand-in mise */
+function fakeMise(body) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-m-"));
-  fs.writeFileSync(path.join(dir, "npm"), "#!/bin/sh\n" + body + "\n");
-  fs.chmodSync(path.join(dir, "npm"), 0o755);
+  fs.writeFileSync(path.join(dir, "mise"), "#!/bin/sh\n" + body + "\n");
+  fs.chmodSync(path.join(dir, "mise"), 0o755);
   return dir;
 }
 
@@ -731,7 +731,7 @@ function fakeNpm(body) {
  * @returns {{ status: number | null, stdout: string, stderr: string }}
  */
 function runScript(file, args) {
-  const shim = fakeNpm('echo "ran npm $*"');
+  const shim = fakeMise('echo "ran mise $*"');
   return spawnSync(process.execPath, [path.join(__dirname, file), ...args], {
     env: Object.assign({}, process.env, {
       PATH: shim + ":" + String(process.env.PATH),
@@ -924,7 +924,6 @@ function tmpOpts(dir) {
     root: dir,
     tools: path.join(dir, ".tools"),
     bin: path.join(dir, ".tools", "bin"),
-    venv: path.join(dir, ".tools", "venv"),
     platform: "linux",
     arch: "x64",
     say: () => {},
@@ -1004,19 +1003,6 @@ t("bootstrap refuses a wrong checksum and a foreign platform", async () => {
   );
 });
 
-t("bootstrap installs the Python tools once", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-b-"));
-  /** @type {string[]} */
-  const log = [];
-  const o = Object.assign(tmpOpts(dir), { run: fakeRun(log) });
-  boot.ensurePython(o);
-  assert.ok(fs.existsSync(path.join(o.venv, ".ready")));
-  assert.ok(log.some((c) => c.includes("venv")));
-  const before = log.length;
-  boot.ensurePython(o);
-  assert.strictEqual(log.length, before);
-});
-
 t(
   "bootstrap main prepares everything, and the cli reports a failure",
   async () => {
@@ -1027,7 +1013,8 @@ t(
     for (const tool of boot.BINARIES)
       fs.writeFileSync(path.join(dir, ".tools", "bin", tool.name), "");
     await boot.main(Object.assign(tmpOpts(dir), { run: fakeRun(log) }));
-    assert.ok(fs.existsSync(path.join(dir, ".tools", "venv", ".ready")));
+    // every pinned binary is already there, so nothing was fetched again
+    assert.deepStrictEqual(log, []);
     const oldCode = process.exitCode;
     const oldError = console.error;
     console.error = () => {};
@@ -1038,7 +1025,6 @@ t(
         root: dir,
         tools: path.join(dir, "nope"),
         bin: path.join(blocker, "bin"),
-        venv: path.join(dir, "v"),
         run: fakeRun([]),
       });
       assert.strictEqual(process.exitCode, 1);
@@ -1046,7 +1032,6 @@ t(
         root: dir,
         tools: dir,
         bin: path.join(blocker, "b2"),
-        venv: dir,
       });
       assert.strictEqual(process.exitCode, 1);
     } finally {
@@ -1059,10 +1044,8 @@ t(
 t("bootstrap runs as a script", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-b-"));
   fs.mkdirSync(path.join(dir, ".tools", "bin"), { recursive: true });
-  fs.mkdirSync(path.join(dir, ".tools", "venv"), { recursive: true });
   for (const tool of boot.BINARIES)
     fs.writeFileSync(path.join(dir, ".tools", "bin", tool.name), "");
-  fs.writeFileSync(path.join(dir, ".tools", "venv", ".ready"), "");
   const r = spawnSync(
     process.execPath,
     [path.join(__dirname, "bootstrap.js"), "--quiet"],

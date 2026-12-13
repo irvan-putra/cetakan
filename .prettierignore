@@ -4,3 +4,5 @@ package-lock.json
 .tools/
 _site/
 android/
+mise.toml
+mise.lock

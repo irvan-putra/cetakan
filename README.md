@@ -19,7 +19,7 @@ The roadmap is [ROADMAP.md](ROADMAP.md): one line per item, each pointing at its
    `tools/unit_tests.js`, then run `npm run size -- --write` once your files are in place.
 4. Edit `AI-DECLARATION.md`: put the tools you actually used on the "Tools used" line.
 5. Check `LICENSE` (MIT, copyright Irvan Putra) and change it if the new repo is not his.
-6. `npm install`, then `npm run check`.
+6. Install mise (`curl https://mise.run | sh`), then `mise install --locked`, then `npm install`, then `npm run check`.
 
 ## The demo page
 
@@ -144,7 +144,8 @@ To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml
 is an error, never a step that passes without checking anything, and the link check fails
 the same way when it verified no link. It fetches what it needs
 itself: gitleaks and lychee are pinned to a version and checked against their
-sha256, and the Python tools install into a virtualenv, all inside `.tools/` (gitignored).
+sha256, and the pinned pytest and coverage go into a virtualenv, all inside
+`.tools/` (gitignored). Everything else comes from mise: see "The toolchain".
 The first run takes a couple of minutes because of the downloads; after that it skips what
 is already there. A single check can be run on its own too (`npm run links`, `npm run
 secrets`): each goes through the same bootstrap, so there is nothing to install by hand.
@@ -305,10 +306,11 @@ from the diff, using `tools/changed_groups.js`:
 - A change to the machinery itself (`.github/`, `check_groups.json`, `run_group.js`,
   `changed_groups.js`, `check.sh`) runs every group.
 
-Every cache is keyed by a hash rather than a date: `node_modules` and the npm cache by
-`package-lock.json`, `.tools/` (the pinned gitleaks and lychee, and the Python virtualenv) by
-`requirements-dev.txt` and `tools/bootstrap.js`, and pip's download cache by
-`requirements-dev.txt`. A cache hit skips the install; a miss installs.
+Every cache is keyed by a hash rather than a date: mise's installs by `mise.lock`, `node_modules`
+and the npm cache by `package-lock.json`, the fetched binaries in `.tools/bin` by
+`tools/bootstrap.js`, and pip's download cache by `mise.toml`. A cache hit skips the install; a
+miss installs. Every job installs the toolchain with `mise install --locked`, so it runs the
+versions in the lockfile and nothing else.
 
 Coverage runs in the `js` job and keeps its slice; a `coverage` job downloads every slice,
 merges them into one report and does the gating there. Today there is one slice, so the merge is
@@ -371,6 +373,39 @@ pb.html: site/pb.js(2,15): error TS2304: Cannot find name 'pickA'.
 
 That line is the whole point of the split: in the single program this template used to have,
 `pickA` was a global from another page's script and the check passed.
+
+### The toolchain
+
+`mise.toml` pins node, python, ruff, pyright, yamllint and actionlint, and `mise.lock` records the
+exact builds and checksums. `mise install --locked` installs those and nothing else, on a laptop
+and in CI.
+
+This exists because the local gate used to mirror the commands but not the versions: seven pushes
+in a row went red on the same small file, each at a different check, because this machine and the
+CI job were running different ruff, pyright, yamllint and actionlint. The commands were the same.
+The tools were not.
+
+```sh
+mise install --locked   # once per clone, and again after mise.toml changes
+npm install             # the JavaScript dev tools, which are npm packages
+npm run check           # every check, in the order tools/check_groups.json lists them
+```
+
+`npm run check` is the mise task `check`, and every `npm run <name>` in the check table is the
+mise task of that name, so nothing documented changed. `mise run check` is the same run without
+npm in the middle.
+
+pytest and coverage are the exception: they are pinned in `mise.toml` too, but a mise task builds
+them into `.tools/venv` rather than installing them as standalone tools, because pyright has to
+import pytest to type the tests. `pyrightconfig.json` points at that virtualenv.
+
+The python task prints both versions before it checks anything, so a CI log and a laptop run can
+be compared line for line:
+
+```text
+ruff 0.17.6
+pyright 1.1.414
+```
 
 ## Android and Flutter
 
