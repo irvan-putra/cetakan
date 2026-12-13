@@ -36,10 +36,14 @@ jobs:
         with:
           # The secret scan reads every commit, so a shallow clone is not enough.
           fetch-depth: 0
-      - name: Set up Node
-        uses: actions/setup-node@v6
+      # npm's `prepare` script is a mise task, and every check comes from mise.toml, so the
+      # toolchain has to be installed before npm ci.
+      - name: Install the pinned toolchain
+        uses: jdx/mise-action@v2
         with:
-          node-version: 22
+          install: false
+      - name: Install what mise.lock pins
+        run: mise install --locked
       - name: Install dev tools
         run: npm ci
       # The deploy's only gate is `npm run check`, the same command code-checks.yml runs,
