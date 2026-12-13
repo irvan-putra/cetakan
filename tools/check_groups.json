@@ -1,0 +1,9 @@
+{
+  "groups": {
+    "js": ["lint", "fallbacks", "format", "types", "coverage"],
+    "web": ["html", "css", "markdown", "size", "titles", "links", "build"],
+    "python": ["python", "pytest"],
+    "yaml": ["yaml"],
+    "secrets": ["secrets"]
+  }
+}

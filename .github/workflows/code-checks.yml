@@ -1,12 +1,22 @@
 name: Code checks
 
-# One command: npm run check. It fetches its own binaries and Python tools into .tools/,
-# then runs lint, format, HTML, CSS, Markdown, types, coverage, size budget, page titles,
-# Python checks, pytest, YAML with actionlint, local links and the secret scan.
+# The same list `npm run check` runs, read from tools/check_groups.json, split into one job per
+# group so the wall clock is the slowest group rather than the sum. A `changes` job works out
+# which groups a push can affect; a group whose inputs did not change is skipped and reports as
+# skipped, never as passed. The last job fails if any group failed or was cancelled.
 #
-# Links: npm run check checks local paths and fragments only (lychee --offline). The
-# remote check (npm run links:web) contacts third-party hosts, so it is never
-# automatic: run it by hand here with the web_links box ticked, or locally.
+# Every cache is keyed by a hash: node_modules and the npm cache by package-lock.json, the
+# fetched binaries and the Python tools in .tools/ by requirements-dev.txt and
+# tools/bootstrap.js (which holds the pinned versions), and pip's download cache by
+# requirements-dev.txt. A cache miss installs; a hit skips the install.
+#
+# Coverage: the js job runs the tests under c8 and keeps the slice, and the `coverage` job
+# downloads every slice and merges them into one report that does the gating. Today there is one
+# slice, so the merge is a formality; it is here so adding a second slice needs no new plumbing.
+#
+# Links: npm run check checks local paths and fragments only (lychee --offline). The remote check
+# (npm run links:web) contacts third-party hosts, so it is never automatic: run it by hand here
+# with the web_links box ticked, or locally.
 on:
   push:
     branches: [main]
@@ -22,21 +32,241 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      js: ${{ steps.groups.outputs.js }}
+      web: ${{ steps.groups.outputs.web }}
+      python: ${{ steps.groups.outputs.python }}
+      yaml: ${{ steps.groups.outputs.yaml }}
+      secrets: ${{ steps.groups.outputs.secrets }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+        with:
+          # The diff needs the base commit, and the secret scan reads every commit.
+          fetch-depth: 0
+      - name: Work out which groups this push can affect
+        id: groups
+        run: |
+          set -eu
+          base="${{ github.event.pull_request.base.sha }}"
+          if [ -z "$base" ]; then base="${{ github.event.before }}"; fi
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base=$(git rev-parse HEAD~1 2>/dev/null || true)
+          fi
+          if [ -z "$base" ]; then
+            echo "No base commit to compare against, so every group runs."
+            git ls-files | node tools/changed_groups.js >> "$GITHUB_OUTPUT"
+          else
+            git diff --name-only "$base" HEAD | node tools/changed_groups.js >> "$GITHUB_OUTPUT"
+          fi
+
+  js:
+    name: JavaScript
+    needs: changes
+    if: needs.changes.outputs.js == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Restore node_modules
+        id: modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install dev tools
+        if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: Lint, fallbacks, format, types, coverage
+        run: node tools/run_group.js js
+      - name: Keep the coverage slice
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-js
+          path: coverage/tmp
+          if-no-files-found: error
+
+  web:
+    name: Pages, Markdown and links
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Restore node_modules
+        id: modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install dev tools
+        if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: Restore the fetched binaries and the Python tools
+        uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'tools/bootstrap.js') }}
+      - name: HTML, CSS, Markdown, size, titles, links, build
+        run: node tools/run_group.js web
+
+  python:
+    name: Python
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Restore the fetched binaries and the Python tools
+        uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'tools/bootstrap.js') }}
+      - name: ruff, pyright and pytest
+        run: node tools/run_group.js python
+
+  yaml:
+    name: YAML and workflows
+    needs: changes
+    if: needs.changes.outputs.yaml == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - name: Restore the fetched binaries and the Python tools
+        uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'tools/bootstrap.js') }}
+      - name: yamllint and actionlint
+        run: node tools/run_group.js yaml
+
+  secrets:
+    name: Secret scan
+    needs: changes
+    if: needs.changes.outputs.secrets == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
         uses: actions/checkout@v6
         with:
+          # gitleaks reads every commit, so a shallow clone is not enough.
           fetch-depth: 0
       - name: Set up Node
         uses: actions/setup-node@v6
         with:
           node-version: 22
+      - name: Restore the fetched binaries and the Python tools
+        uses: actions/cache@v4
+        with:
+          path: .tools
+          key: tools-${{ runner.os }}-${{ hashFiles('requirements-dev.txt', 'tools/bootstrap.js') }}
+      - name: gitleaks over the whole history
+        run: node tools/run_group.js secrets
+
+  coverage:
+    name: Coverage, merged
+    needs: js
+    if: needs.js.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Restore node_modules
+        id: modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install dev tools
+        if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
-      - name: Every check
-        run: npm run check
+      - name: Download every coverage slice
+        uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          path: coverage/tmp
+          merge-multiple: true
+      - name: One report, one gate
+        run: npx c8 report --reporter=text
+
+  checks:
+    name: Every group
+    needs: [changes, js, web, python, yaml, secrets, coverage]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail unless every group passed or was skipped on purpose
+        run: |
+          set -eu
+          failed=0
+          for pair in \
+            "changes=${{ needs.changes.result }}" \
+            "js=${{ needs.js.result }}" \
+            "web=${{ needs.web.result }}" \
+            "python=${{ needs.python.result }}" \
+            "yaml=${{ needs.yaml.result }}" \
+            "secrets=${{ needs.secrets.result }}" \
+            "coverage=${{ needs.coverage.result }}"; do
+            echo "$pair"
+            case "${pair#*=}" in
+              success | skipped) ;;
+              *) failed=1 ;;
+            esac
+          done
+          if [ "$failed" = "1" ]; then
+            echo "::error::a group did not pass, and a skipped group is only acceptable when its inputs did not change"
+            exit 1
+          fi
+          echo "every group passed or was skipped on purpose"
       - name: Web links (manual only)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.web_links }}
-        run: npm run links:web
+        run: |
+          npm ci
+          npm run links:web

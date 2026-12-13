@@ -373,6 +373,180 @@ t("fallback_findings fails loudly when eslint printed no JSON", () => {
   assert.match(r.stderr, /printed no JSON/);
 });
 
+// --- tools/run_group.js and tools/changed_groups.js: the list the local command and CI share ---
+const runGroup = require("./run_group.js");
+const changed = require("./changed_groups.js");
+
+/** @param {string} body @returns {string} a directory holding a stand-in npm */
+function fakeNpm(body) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-m-"));
+  fs.writeFileSync(path.join(dir, "npm"), "#!/bin/sh\n" + body + "\n");
+  fs.chmodSync(path.join(dir, "npm"), 0o755);
+  return dir;
+}
+
+/**
+ * @param {string} file
+ * @param {string[]} args
+ * @returns {{ status: number | null, stdout: string, stderr: string }}
+ */
+function runScript(file, args) {
+  const shim = fakeNpm('echo "ran npm $*"');
+  return spawnSync(process.execPath, [path.join(__dirname, file), ...args], {
+    env: Object.assign({}, process.env, {
+      PATH: shim + ":" + String(process.env.PATH),
+    }),
+    encoding: "utf8",
+  });
+}
+
+t("run_group reads the group list from one file, in order", () =>
+  assert.deepStrictEqual(Object.keys(runGroup.config().groups), [
+    "js",
+    "web",
+    "python",
+    "yaml",
+    "secrets",
+  ]),
+);
+t(
+  "run_group expands all to every group, and rejects a group it does not have",
+  () => {
+    const cfg = { groups: { a: ["x"], b: ["y", "z"] } };
+    assert.deepStrictEqual(runGroup.stepsFor(cfg, "all"), ["x", "y", "z"]);
+    assert.deepStrictEqual(runGroup.stepsFor(cfg, "b"), ["y", "z"]);
+    assert.throws(() => runGroup.stepsFor(cfg, "nope"), /no group named nope/);
+  },
+);
+t("run_group runs each step and stops at the first failure", () => {
+  const cfg = { groups: { a: ["one", "two"] } };
+  /** @type {string[]} */
+  const ran = [];
+  assert.strictEqual(
+    runGroup.main("a", {
+      cfg,
+      run: (step) => {
+        ran.push(step);
+        return 0;
+      },
+    }),
+    0,
+  );
+  assert.deepStrictEqual(ran, ["one", "two"]);
+  /** @type {string[]} */
+  const stopped = [];
+  assert.strictEqual(
+    runGroup.main("a", {
+      cfg,
+      run: (step) => {
+        stopped.push(step);
+        return step === "one" ? 3 : 0;
+      },
+    }),
+    3,
+  );
+  assert.deepStrictEqual(stopped, ["one"]);
+});
+t("run_group runs one group as a script", () => {
+  const r = runScript("run_group.js", ["js"]);
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /== lint/);
+});
+t("run_group runs every group as a script when given no argument", () => {
+  const r = runScript("run_group.js", []);
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /all checks passed/);
+});
+
+t("changed_groups runs nothing for a file another workflow owns", () => {
+  assert.deepStrictEqual(
+    changed.groupsFor(["android/java/a.java", "rust/src/lib.rs"]),
+    [],
+  );
+  assert.deepStrictEqual(changed.groupsFor(["Dockerfile"]), []);
+});
+t(
+  "changed_groups runs every group when the machinery changed, or the file is new",
+  () => {
+    assert.deepStrictEqual(
+      changed.groupsFor([".github/workflows/code-checks.yml"]),
+      changed.GROUPS,
+    );
+    assert.deepStrictEqual(
+      changed.groupsFor(["tools/run_group.js"]),
+      changed.GROUPS,
+    );
+    assert.deepStrictEqual(
+      changed.groupsFor(["a-file-nobody-knows"]),
+      changed.GROUPS,
+    );
+    assert.deepStrictEqual(changed.groupsFor([]), changed.GROUPS);
+  },
+);
+t(
+  "changed_groups keeps the groups a file touches, and always the secret scan",
+  () => {
+    assert.deepStrictEqual(changed.groupsFor(["README.md"]), [
+      "web",
+      "secrets",
+    ]);
+    assert.deepStrictEqual(changed.groupsFor(["package.json"]), [
+      "js",
+      "secrets",
+    ]);
+    assert.deepStrictEqual(changed.groupsFor(["site/app.js"]), [
+      "js",
+      "web",
+      "secrets",
+    ]);
+    assert.deepStrictEqual(
+      changed.groupsFor(["tests_py/test_check_titles.py"]),
+      ["python", "secrets"],
+    );
+    assert.deepStrictEqual(changed.groupsFor(["tools/unit_tests.js"]), [
+      "js",
+      "python",
+      "secrets",
+    ]);
+  },
+);
+t("run_group fails when a step cannot run at all", () => {
+  const r = spawnSync(
+    process.execPath,
+    [path.join(__dirname, "run_group.js"), "yaml"],
+    { env: Object.assign({}, process.env, { PATH: "" }), encoding: "utf8" },
+  );
+  assert.strictEqual(r.status, 1);
+});
+
+t("changed_groups says plainly when it will run nothing", () => {
+  const r = spawnSync(
+    process.execPath,
+    [path.join(__dirname, "changed_groups.js")],
+    { input: "rust/src/lib.rs\n", encoding: "utf8" },
+  );
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stderr, /running nothing/);
+  assert.match(r.stdout, /secrets=false/);
+});
+
+t("changed_groups prints one line per group for the workflow", () =>
+  assert.strictEqual(
+    changed.lines(["js"]),
+    "js=true\nweb=false\npython=false\nyaml=false\nsecrets=false",
+  ),
+);
+t("changed_groups runs as a script on stdin", () => {
+  const r = spawnSync(
+    process.execPath,
+    [path.join(__dirname, "changed_groups.js")],
+    { input: "README.md\n", encoding: "utf8" },
+  );
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /web=true/);
+  assert.match(r.stderr, /1 changed file\(s\), running web, secrets/);
+});
+
 // --- tools/bootstrap.js: the fetch of gitleaks, lychee and the Python tools ---
 /** @param {string} member */
 const fakeTool = (member) => ({
