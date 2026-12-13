@@ -18,6 +18,9 @@
 _.path = ["{{config_root}}/node_modules/.bin", "{{config_root}}/.tools/bin"]
 
 [tools]
+# uv builds the pipx tools' environments, and the dependency locks in .mise/locks need it: mise
+# says so itself ("Python dependency locks require uv >= 0.12.10") when it is missing.
+uv = "0.12"
 node = "22"
 python = "3.12"
 "pipx:ruff" = "0.17.6"
