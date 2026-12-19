@@ -6,6 +6,7 @@ const assert = require("assert"),
   fs = require("fs"),
   os = require("os"),
   path = require("path"),
+  zlib = require("zlib"),
   { spawn, spawnSync } = require("child_process"),
   boot = require("./bootstrap.js"),
   buildSite = require("./build_site.js"),
@@ -75,7 +76,12 @@ t("size_budget.sizeOf counts raw bytes and gzip bytes", () => {
   fs.writeFileSync(path.join(dir, "x.txt"), "abc".repeat(100));
   const size = budget.sizeOf(dir, "x.txt");
   assert.strictEqual(size.raw, 300);
-  assert.ok(size.gzip < size.raw);
+  // The real compressed length, not just something smaller: a gzip size of zero passed the
+  // weaker assertion this test used to make, and the mutation check found it.
+  assert.strictEqual(
+    size.gzip,
+    zlib.gzipSync(Buffer.from("abc".repeat(100)), { level: 9 }).length,
+  );
 });
 t("size_budget.measurePage adds the page and the files it loads", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-z-"));

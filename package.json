@@ -23,7 +23,9 @@
     "unit": "mise run unit",
     "check": "mise run check",
     "prepare": "mise run prepare",
-    "build": "mise run build"
+    "build": "mise run build",
+    "duplication": "mise run duplication",
+    "mutation": "mise run mutation"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",
@@ -32,6 +34,7 @@
     "eslint": "^9.0.0",
     "globals": "^15.0.0",
     "html-validate": "11.27.0",
+    "jscpd": "^5.4.4",
     "markdownlint-cli2": "0.24.2",
     "marked": "^15.0.12",
     "postcss-html": "2.0.1",

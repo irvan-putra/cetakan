@@ -68,6 +68,14 @@ run = "sh tools/run.sh sh -c 'sh tools/have_files.sh \"*.html\" \"*.md\" && node
 [tasks."links:web"]
 run = "sh tools/run.sh sh -c 'sh tools/have_files.sh \"*.html\" \"*.md\" && node tools/check_links.js --web'"
 
+[tasks.duplication]
+description = "Duplication across site, tools and server: a clone of 70 tokens fails the run"
+run = "jscpd site tools server"
+
+[tasks.mutation]
+description = "Plant one fault at a time in the checkers and require their tests to catch it"
+run = "node tools/mutation_check.js"
+
 [tasks.types]
 run = "node tools/typecheck_pages.js"
 

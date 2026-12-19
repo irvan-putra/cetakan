@@ -1,6 +1,6 @@
 {
   "groups": {
-    "js": ["lint", "fallbacks", "format", "types", "coverage"],
+    "js": ["lint", "fallbacks", "format", "duplication", "mutation", "types", "coverage"],
     "web": ["html", "css", "markdown", "size", "titles", "links", "build"],
     "python": ["python", "pytest"],
     "yaml": ["yaml"],
