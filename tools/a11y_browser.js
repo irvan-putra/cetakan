@@ -152,8 +152,8 @@ async function auditAll(o) {
   const sock = new WebSocket(url);
   /** @type {Map<number, (msg: Object) => void>} */
   const pending = new Map();
-  /** @type {Map<string, () => void>} */
-  const listeners = new Map();
+  /** @type {(() => void) | null} */
+  let pageLoaded = null;
   let id = 0;
   sock.addEventListener("message", (e) => {
     const msg = JSON.parse(e.data);
@@ -161,10 +161,12 @@ async function auditAll(o) {
       /** @type {(msg: Object) => void} */ (pending.get(msg.id))(msg);
       pending.delete(msg.id);
     }
-    const wait = msg.method && listeners.get(msg.method);
-    if (wait) {
-      listeners.delete(msg.method);
-      wait();
+    // The one event this driver waits for, named here rather than looked up by the name the
+    // browser sent: a map keyed by an incoming name would call whatever that name found.
+    if (msg.method === "Page.loadEventFired" && pageLoaded) {
+      const done = pageLoaded;
+      pageLoaded = null;
+      done();
     }
   });
   /**
@@ -194,9 +196,9 @@ async function auditAll(o) {
         })
       ).result.sessionId;
       await send("Page.enable", {}, sessionId);
-      const loaded = new Promise((resolve) =>
-        listeners.set("Page.loadEventFired", () => resolve(undefined)),
-      );
+      const loaded = new Promise((resolve) => {
+        pageLoaded = () => resolve(undefined);
+      });
       const navigate = async () => {
         await send(
           "Page.navigate",
