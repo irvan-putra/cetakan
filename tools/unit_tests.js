@@ -8,12 +8,17 @@ const assert = require("assert"),
   path = require("path"),
   zlib = require("zlib"),
   { spawn, spawnSync } = require("child_process"),
+  a11y = require("./a11y_check.js"),
+  mutation = require("./mutation_check.js"),
+  a11yBrowser = require("./a11y_browser.js"),
   boot = require("./bootstrap.js"),
   buildSite = require("./build_site.js"),
   job = require("./scheduled_job.js"),
   serverApp = require("../server/app.js"),
   serverMain = require("../server/main.js"),
   { test: t } = require("node:test");
+
+const common = require("./check_common.js");
 
 const app = require("../site/app.js");
 const { greeting } = app;
@@ -1419,4 +1424,597 @@ t("scheduled_job runs as a script", () => {
   assert.strictEqual(r.status, 0);
   assert.match(r.stdout, /## Scheduled job/);
   assert.match(fs.readFileSync(summary, "utf8"), /## Scheduled job/);
+});
+
+// --- tools/a11y_check.js and tools/a11y_browser.js: the accessibility check ---
+t(
+  "a11y_browser reads the DevTools address out of what the browser prints",
+  () => {
+    /** @type {string[]} */
+    const got = [];
+    a11yBrowser.devtoolsUrl(
+      "noise\nDevTools listening on ws://127.0.0.1:9222/devtools/browser/abc\n",
+      (u) => got.push(u),
+    );
+    assert.deepStrictEqual(got, ["ws://127.0.0.1:9222/devtools/browser/abc"]);
+    a11yBrowser.devtoolsUrl("nothing to read here", (u) => got.push(u));
+    assert.strictEqual(got.length, 1);
+  },
+);
+
+t(
+  "a11y_browser.auditOne answers with violations, or with why it could not",
+  async () => {
+    const clean = await a11yBrowser.auditOne({
+      rel: "index.html",
+      axe: async () => [
+        { id: "region", impact: "moderate", nodes: [], help: "Use landmarks" },
+      ],
+      send: async () => ({}),
+      navigate: async () => {},
+      axeSource: "",
+    });
+    assert.deepStrictEqual(clean, {
+      file: "site/index.html",
+      violations: [
+        { id: "region", impact: "moderate", nodes: [], help: "Use landmarks" },
+      ],
+      error: null,
+    });
+    const broke = await a11yBrowser.auditOne({
+      rel: "index.html",
+      base: "_site",
+      axe: async () => {
+        throw new Error("axe answered with nothing");
+      },
+      send: async () => ({}),
+      navigate: async () => {},
+      axeSource: "",
+    });
+    assert.deepStrictEqual(broke, {
+      file: "_site/index.html",
+      violations: [],
+      error: "axe answered with nothing",
+    });
+  },
+);
+
+t(
+  "a11y_browser.pageCdp puts the page's own session on every message",
+  async () => {
+    /** @type {any[]} */
+    const sent = [];
+    const cdp = a11yBrowser.pageCdp(
+      async (
+        /** @type {string} */ m,
+        /** @type {Object|undefined} */ p,
+        /** @type {string|undefined} */ s,
+      ) => sent.push([m, p, s]),
+      "session-1",
+      async () => {},
+    );
+    await cdp.send("Runtime.evaluate", { expression: "1" });
+    await cdp.navigate();
+    assert.deepStrictEqual(sent, [
+      ["Runtime.evaluate", { expression: "1" }, "session-1"],
+    ]);
+  },
+);
+
+t(
+  "a11y_browser.cleanup removes the profile and swallows a removal that fails",
+  () => {
+    /** @type {any[]} */
+    const calls = [];
+    a11yBrowser.cleanup(
+      "/tmp/x",
+      (/** @type {string} */ d, /** @type {any} */ o) =>
+        calls.push([d, o.recursive, o.force]),
+    );
+    assert.deepStrictEqual(calls, [["/tmp/x", true, true]]);
+    a11yBrowser.cleanup("/tmp/x", () => {
+      throw new Error("still writing");
+    });
+  },
+);
+
+t(
+  "a11y_check.main turns violations into findings and page errors into one error",
+  async () => {
+    const ok = await a11y.main({
+      root: "/nowhere",
+      pages: ["index.html"],
+      audit: async () => [
+        {
+          file: "_site/index.html",
+          error: null,
+          violations: [
+            {
+              id: "region",
+              impact: "moderate",
+              nodes: [1, 2],
+              help: "Use landmarks",
+            },
+          ],
+        },
+      ],
+    });
+    assert.deepStrictEqual(ok, {
+      pages: 1,
+      findings: [
+        {
+          file: "_site/index.html",
+          rule: "region",
+          impact: "moderate",
+          nodes: 2,
+          help: "Use landmarks",
+        },
+      ],
+      error: null,
+    });
+    const broken = await a11y.main({
+      root: "/nowhere",
+      pages: ["index.html", "other.html"],
+      audit: async () => [
+        {
+          file: "_site/index.html",
+          error: "chrome would not start",
+          violations: [],
+        },
+        {
+          file: "_site/other.html",
+          error: "axe answered with nothing",
+          violations: [],
+        },
+      ],
+    });
+    assert.strictEqual(broken.pages, 2);
+    assert.deepStrictEqual(broken.findings, []);
+    assert.match(
+      String(broken.error),
+      /chrome would not start; _site\/other\.html/,
+    );
+    const none = await a11y.main({
+      root: "/nowhere",
+      pages: [],
+      audit: async () => [],
+    });
+    assert.strictEqual(none.pages, 0);
+    assert.match(String(none.error), /found no page/);
+  },
+);
+
+t("a11y_check.report prints the findings and sets the code", () => {
+  const old = console.log;
+  /** @type {string[]} */
+  const said = [];
+  console.log = (/** @type {string} */ s) => said.push(s);
+  try {
+    assert.strictEqual(a11y.report({ pages: 1, findings: [], error: null }), 0);
+    assert.strictEqual(
+      a11y.report({
+        pages: 1,
+        error: null,
+        findings: [
+          {
+            file: "_site/index.html",
+            rule: "region",
+            impact: "moderate",
+            nodes: 11,
+            help: "Use landmarks",
+          },
+        ],
+      }),
+      1,
+    );
+    assert.strictEqual(
+      a11y.report({ pages: 0, findings: [], error: "no page" }),
+      1,
+    );
+  } finally {
+    console.log = old;
+  }
+  assert.ok(
+    said.some((s) => /1 accessibility violation across 1 pages/.test(s)),
+  );
+  assert.ok(said.some((s) => /_site\/index\.html: region/.test(s)));
+});
+
+t(
+  "a11y_check.main reads this repository's own page list when none is given",
+  async () => {
+    const r = await a11y.main({
+      audit: async (pages) =>
+        pages.map((p) => ({
+          file: a11y.BASE + "/" + p,
+          violations: [],
+          error: null,
+        })),
+    });
+    assert.strictEqual(r.pages, 1);
+    assert.deepStrictEqual(r.findings, []);
+    assert.strictEqual(r.error, null);
+  },
+);
+
+t(
+  "a11y_check.pagesUnder builds _site and finds the page; no site, no page",
+  () => {
+    assert.deepStrictEqual(a11y.pagesUnder(path.join(__dirname, "..")), [
+      "index.html",
+    ]);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-a-"));
+    assert.deepStrictEqual(a11y.pagesUnder(dir), []);
+  },
+);
+
+t("a11y_check.cli and entry report through the exit code", async () => {
+  const oldCode = process.exitCode;
+  const old = console.log;
+  console.log = () => {};
+  try {
+    const pass = await a11y.cli({
+      root: "/nowhere",
+      pages: ["index.html"],
+      audit: async () => [
+        { file: "_site/index.html", error: null, violations: [] },
+      ],
+    });
+    assert.strictEqual(pass, 0);
+    assert.strictEqual(process.exitCode, oldCode);
+    const fail = await a11y.cli({
+      root: "/nowhere",
+      pages: ["index.html"],
+      audit: async () => [
+        {
+          file: "_site/index.html",
+          error: null,
+          violations: [
+            { id: "region", impact: "moderate", nodes: [1], help: "h" },
+          ],
+        },
+      ],
+    });
+    assert.strictEqual(fail, 1);
+    assert.strictEqual(process.exitCode, 1);
+    /** @type {string[][]} */
+    const seen = [];
+    await a11y.entry(["--page", "index.html"], {
+      root: "/nowhere",
+      audit: async (/** @type {string[]} */ pages) => {
+        seen.push(pages);
+        return [];
+      },
+    });
+    await a11y.entry([], {
+      root: "/nowhere",
+      pages: ["index.html"],
+      audit: async (/** @type {string[]} */ pages) => {
+        seen.push(pages);
+        return [];
+      },
+    });
+    assert.deepStrictEqual(seen, [["index.html"], ["index.html"]]);
+  } finally {
+    console.log = old;
+    process.exitCode = oldCode;
+  }
+});
+
+// --- tools/check_common.js: the walk every file-reading check shares ---
+t(
+  "check_common.walk lists files under a root, in order, skipping what it is told to",
+  () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-w-"));
+    fs.mkdirSync(path.join(dir, "b", "deeper"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "skipme"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "a.txt"), "");
+    fs.writeFileSync(path.join(dir, "b", "c.txt"), "");
+    fs.writeFileSync(path.join(dir, "b", "deeper", "d.txt"), "");
+    fs.writeFileSync(path.join(dir, "skipme", "e.txt"), "");
+    fs.writeFileSync(path.join(dir, "skipme", "f.md"), "");
+    const found = common.walk(dir, {
+      skip: new Set(["skipme"]),
+      accept: (name) => name.endsWith(".txt"),
+    });
+    assert.deepStrictEqual(found, ["a.txt", "b/c.txt", "b/deeper/d.txt"]);
+  },
+);
+
+t(
+  "a11y_browser.axeInPage answers with the violations axe found, or throws",
+  async () => {
+    const got = await a11yBrowser.axeInPage(
+      {
+        navigate: async () => {},
+        send: async () => ({
+          result: {
+            result: {
+              value: {
+                violations: [
+                  { id: "region", impact: "moderate", nodes: [], help: "h" },
+                ],
+              },
+            },
+          },
+        }),
+      },
+      "var axe = {};",
+    );
+    assert.deepStrictEqual(got, [
+      { id: "region", impact: "moderate", nodes: [], help: "h" },
+    ]);
+    await assert.rejects(
+      () =>
+        a11yBrowser.axeInPage(
+          { navigate: async () => {}, send: async () => ({}) },
+          "",
+        ),
+      /axe answered with nothing/,
+    );
+  },
+);
+
+// --- tools/mutation_check.js: the check that asks whether the tests would notice ---
+t(
+  "mutation_check reads the list, and refuses an entry that does not apply exactly once",
+  () => {
+    assert.strictEqual(mutation.mutants(path.join(__dirname, "..")).length, 4);
+    // with no root it reads this repository's own list
+    assert.strictEqual(mutation.mutants().length, 4);
+    const m = { find: "a", replace: "b", file: "f", group: "g", why: "w" };
+    assert.deepStrictEqual(mutation.apply("xax", m), { ok: true, text: "xbx" });
+    assert.deepStrictEqual(mutation.apply("xx", m), {
+      ok: false,
+      why: "its text is not in the file",
+    });
+    assert.deepStrictEqual(mutation.apply("xaxa", m), {
+      ok: false,
+      why: "its text is in the file more than once",
+    });
+    assert.strictEqual(mutation.lineOf("one\ntwo", "two"), 2);
+    assert.strictEqual(mutation.lineOf("one", "missing"), 0);
+  },
+);
+
+t(
+  "mutation_check.plant puts the source back, whether the fault was caught or not",
+  () => {
+    /** @type {Record<string, string>} */
+    const files = { "/r/tools/x.js": "keep this\n" };
+    const o = {
+      root: "/r",
+      read: (/** @type {string} */ f) => files[f],
+      write: (/** @type {string} */ f, /** @type {string} */ t) => {
+        files[f] = t;
+      },
+    };
+    const m = {
+      file: "tools/x.js",
+      find: "keep",
+      replace: "drop",
+      group: "g",
+      why: "w",
+    };
+    const caught = mutation.plant(m, Object.assign({ runCheck: () => 1 }, o));
+    assert.deepStrictEqual(caught, {
+      file: "tools/x.js",
+      line: 1,
+      killed: true,
+      stale: false,
+      why: "",
+    });
+    assert.strictEqual(files["/r/tools/x.js"], "keep this\n");
+    const survivor = mutation.plant(m, Object.assign({ runCheck: () => 0 }, o));
+    assert.strictEqual(survivor.killed, false);
+    assert.match(survivor.why, /tests passed against the planted fault/);
+    assert.strictEqual(files["/r/tools/x.js"], "keep this\n");
+    const stale = mutation.plant(
+      Object.assign({}, m, { find: "gone" }),
+      Object.assign({ runCheck: () => 1 }, o),
+    );
+    assert.strictEqual(stale.stale, true);
+    assert.strictEqual(stale.line, 0);
+  },
+);
+
+/**
+ * A throwaway root for the mutation tests: one file to plant a fault in, and one test file for the
+ * runner to find.
+ * @param {string} [tests] what the test file says
+ * @returns {string}
+ */
+function mutationRoot(tests) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-m-"));
+  fs.mkdirSync(path.join(dir, "tools"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "tools", "a.js"), "const a = 1;\n");
+  fs.writeFileSync(
+    path.join(dir, "tools", "unit_tests.js"),
+    tests || 'require("node:test")("the one test", () => {});\n',
+  );
+  return dir;
+}
+
+t("mutation_check runs the tests a fault names in their own process", () => {
+  const dir = mutationRoot();
+  assert.strictEqual(mutation.runGroup(dir, "the one test"), 0);
+  fs.writeFileSync(
+    path.join(dir, "tools", "unit_tests.js"),
+    'require("node:test")("the one test", () => { throw new Error("no"); });\n',
+  );
+  assert.notStrictEqual(mutation.runGroup(dir, "the one test"), 0);
+});
+
+t(
+  "mutation_check.main plants every entry and names the ones nothing caught",
+  () => {
+    const dir = mutationRoot('require("node:test")("caught", () => {});\n');
+    /** @type {any[]} */
+    const groups = [];
+    const clean = mutation.main({
+      root: dir,
+      list: [
+        {
+          file: "tools/a.js",
+          find: "const a = 1;",
+          replace: "const a = 2;",
+          group: "caught",
+          why: "w",
+        },
+      ],
+      runCheck: (/** @type {string} */ g) => {
+        groups.push(g);
+        return 1;
+      },
+    });
+    assert.deepStrictEqual(clean, { count: 1, findings: [], error: null });
+    assert.deepStrictEqual(groups, ["caught"]);
+    assert.strictEqual(
+      fs.readFileSync(path.join(dir, "tools", "a.js"), "utf8"),
+      "const a = 1;\n",
+    );
+    const survivor = mutation.main({
+      root: dir,
+      list: [
+        {
+          file: "tools/a.js",
+          find: "const a = 1;",
+          replace: "const a = 2;",
+          group: "caught",
+          why: "w",
+        },
+        {
+          file: "tools/a.js",
+          find: "not here",
+          replace: "x",
+          group: "caught",
+          why: "w",
+        },
+      ],
+      runCheck: () => 0,
+    });
+    assert.strictEqual(survivor.count, 2);
+    assert.strictEqual(survivor.findings.length, 2);
+    assert.match(survivor.findings[1].why, /no longer applies/);
+    const none = mutation.main({ root: dir, list: [] });
+    assert.strictEqual(none.count, 0);
+    assert.match(String(none.error), /no fault to plant/);
+  },
+);
+
+t(
+  "mutation_check.main falls back to this repository's own reader and runner",
+  () => {
+    const dir = mutationRoot(
+      'require("node:test")("nothing here", () => {});\n',
+    );
+    const r = mutation.main({
+      root: dir,
+      list: [
+        {
+          file: "tools/a.js",
+          find: "const a = 1;",
+          replace: "const a = 2;",
+          group: "a test that does not exist",
+          why: "w",
+        },
+      ],
+    });
+    // a pattern that matches no test caught nothing, so the fault survived
+    assert.strictEqual(r.findings.length, 1);
+    assert.strictEqual(
+      fs.readFileSync(path.join(dir, "tools", "a.js"), "utf8"),
+      "const a = 1;\n",
+    );
+  },
+);
+
+t("mutation_check.report prints the survivors and sets the code", () => {
+  const old = console.log;
+  /** @type {string[]} */
+  const said = [];
+  console.log = (/** @type {string} */ s) => said.push(s);
+  try {
+    assert.strictEqual(
+      mutation.report({ count: 2, findings: [], error: null }),
+      0,
+    );
+    assert.strictEqual(
+      mutation.report({
+        count: 2,
+        findings: [{ file: "tools/a.js", line: 3, why: "its tests passed" }],
+        error: null,
+      }),
+      1,
+    );
+    assert.strictEqual(
+      mutation.report({ count: 0, findings: [], error: "no fault" }),
+      1,
+    );
+  } finally {
+    console.log = old;
+  }
+  assert.ok(said.some((s) => /tools\/a\.js:3: its tests passed/.test(s)));
+  assert.ok(said.some((s) => /1 of 2 planted faults were caught/.test(s)));
+});
+
+t("mutation_check.listMode says whether every entry still applies", () => {
+  const dir = mutationRoot();
+  /** @param {string} find */
+  const list = (find) =>
+    JSON.stringify({
+      mutants: [
+        { file: "tools/a.js", find, replace: "x", group: "g", why: "w" },
+      ],
+    });
+  const old = console.log;
+  /** @type {string[]} */
+  const said = [];
+  console.log = (/** @type {string} */ s) => said.push(s);
+  try {
+    fs.writeFileSync(path.join(dir, "tools", "mutants.json"), list("const a"));
+    assert.strictEqual(mutation.listMode({ root: dir }), 0);
+    fs.writeFileSync(path.join(dir, "tools", "mutants.json"), list("const b"));
+    assert.strictEqual(mutation.listMode({ root: dir }), 1);
+    assert.strictEqual(mutation.entry(["--list"], { root: dir }), 1);
+    // with no list handed in, main reads the one in the root
+    const fromFile = mutation.main({ root: dir, runCheck: () => 1 });
+    assert.strictEqual(fromFile.count, 1);
+    assert.strictEqual(fromFile.findings.length, 1);
+    const oldCode = process.exitCode;
+    try {
+      // an empty list is a finding, and the entry sets the exit code for it
+      assert.strictEqual(mutation.entry([], { root: dir, list: [] }), 1);
+    } finally {
+      process.exitCode = oldCode;
+    }
+  } finally {
+    console.log = old;
+  }
+  assert.ok(said.some((s) => /^ok {4}tools\/a\.js:1 w$/.test(s)));
+  assert.ok(said.some((s) => /^stale tools\/a\.js:0 w/.test(s)));
+});
+
+t("mutation_check.cli reports through the exit code", () => {
+  const oldCode = process.exitCode;
+  const old = console.log;
+  console.log = () => {};
+  try {
+    const code = mutation.cli({ list: [] });
+    assert.strictEqual(code, 1);
+    assert.strictEqual(process.exitCode, 1);
+  } finally {
+    console.log = old;
+    process.exitCode = oldCode;
+  }
+});
+
+t("mutation_check runs as a script", () => {
+  const r = spawnSync(
+    process.execPath,
+    [path.join(__dirname, "mutation_check.js"), "--list"],
+    { encoding: "utf8" },
+  );
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /^ok {4}tools\//m);
 });
