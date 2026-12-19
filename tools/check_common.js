@@ -8,8 +8,8 @@ const fs = require("fs"),
   path = require("path");
 
 /**
- * What a check answers with: a reason it could not run at all, or the findings it made.
- * @typedef {{error?: string|null, findings: Finding[]}} Result
+ * One finding, in the shape most checks make: where, and what is wrong there. A check with more to
+ * say declares its own.
  * @typedef {{file?: string, line?: number, why?: string, text?: string}} Finding
  */
 
@@ -37,8 +37,9 @@ function walk(root, o) {
 }
 
 /**
- * @template {Result} T
- * @param {{name: string, result: T, line: (f: Finding) => string, summary: (r: T) => string}} o
+ * @template F the shape of one finding, which differs from check to check
+ * @template {{error?: string|null, findings: F[]}} T
+ * @param {{name: string, result: T, line: (f: F) => string, summary: (r: T) => string}} o
  * @returns {number}
  */
 function finish(o) {
@@ -52,22 +53,4 @@ function finish(o) {
   return r.findings.length ? 1 : 0;
 }
 
-/**
- * @template {Result} T
- * @param {{name: string, root: string, main: (o: Object) => T, line: (f: Finding) => string, summary: (r: T) => string}} o
- * @returns {{report: (r: T) => number, cli: (opts?: Object) => number}}
- */
-function reportAndCli(o) {
-  /** @param {T} r */
-  const report = (r) =>
-    finish({ name: o.name, result: r, line: o.line, summary: o.summary });
-  /** @param {Object} [opts] */
-  const cli = (opts) => {
-    const code = report(o.main(Object.assign({ root: o.root }, opts)));
-    if (code) process.exitCode = code;
-    return code;
-  };
-  return { report, cli };
-}
-
-module.exports = { walk, finish, reportAndCli };
+module.exports = { walk, finish };

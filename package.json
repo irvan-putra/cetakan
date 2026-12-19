@@ -16,6 +16,7 @@
     "types": "mise run types",
     "coverage": "mise run coverage",
     "size": "mise run size",
+    "a11y": "mise run a11y",
     "titles": "mise run titles",
     "python": "mise run python",
     "pytest": "mise run pytest",
@@ -30,6 +31,7 @@
   "devDependencies": {
     "@eslint/js": "^9.0.0",
     "@types/node": "^22.20.7",
+    "axe-core": "^4.14.1",
     "c8": "^10.0.0",
     "eslint": "^9.0.0",
     "globals": "^15.0.0",

@@ -97,46 +97,48 @@
     </style>
   </head>
   <body>
-    <h1 id="title">cetakan demo</h1>
-    <p>
-      This page is the demo that the template publishes. Replace it with your
-      own.
-    </p>
-    <p id="greeting"></p>
-    <p>Add <code>?name=Ani</code> to the address to change the greeting.</p>
-    <p>
-      The <a href="#server">server example</a> and the
-      <a href="#readme">README</a> are below.
-    </p>
-    <section id="server">
-      <h2>The server example</h2>
+    <main>
+      <h1 id="title">cetakan demo</h1>
       <p>
-        The container in this template answers <code>/health</code> and
-        <code>/hello</code>. This page asks <code>/health</code> whether a
-        server is running.
+        This page is the demo that the template publishes. Replace it with your
+        own.
       </p>
-      <form id="server-form">
-        <label for="server-url">Server address</label>
-        <input
-          id="server-url"
-          name="server"
-          type="url"
-          inputmode="url"
-          autocomplete="off"
-        />
-        <button type="submit">Ask again</button>
-      </form>
-      <p id="server-state" role="status">Asking the server ...</p>
-      <p class="note">
-        On the published site this page is https, and some browsers refuse to
-        let an https page call <code>http://localhost</code>. If yours does,
-        serve the demo locally and open it there.
+      <p id="greeting"></p>
+      <p>Add <code>?name=Ani</code> to the address to change the greeting.</p>
+      <p>
+        The <a href="#server">server example</a> and the
+        <a href="#readme">README</a> are below.
       </p>
-    </section>
-    <section id="readme">
-      <h2>Read the README</h2>
-      <!-- BUILD:README -->
-    </section>
+      <section id="server">
+        <h2>The server example</h2>
+        <p>
+          The container in this template answers <code>/health</code> and
+          <code>/hello</code>. This page asks <code>/health</code> whether a
+          server is running.
+        </p>
+        <form id="server-form">
+          <label for="server-url">Server address</label>
+          <input
+            id="server-url"
+            name="server"
+            type="url"
+            inputmode="url"
+            autocomplete="off"
+          />
+          <button type="submit">Ask again</button>
+        </form>
+        <p id="server-state" role="status">Asking the server ...</p>
+        <p class="note">
+          On the published site this page is https, and some browsers refuse to
+          let an https page call <code>http://localhost</code>. If yours does,
+          serve the demo locally and open it there.
+        </p>
+      </section>
+      <section id="readme">
+        <h2>Read the README</h2>
+        <!-- BUILD:README -->
+      </section>
+    </main>
     <script src="app.js"></script>
   </body>
 </html>

@@ -33,6 +33,8 @@ const INPUTS = {
     "tools/check_titles.py",
     "tools/size_budget.js",
     "tools/size_budget.json",
+    "tools/a11y_check.js",
+    "tools/a11y_browser.js",
     "lychee.toml",
     ".htmlvalidate.json",
     ".stylelintrc.json",

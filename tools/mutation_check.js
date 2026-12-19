@@ -25,7 +25,7 @@ const ROOT = path.join(__dirname, "..");
 
 /**
  * @typedef {{file: string, find: string, replace: string, group: string, why: string}} Mutant
- * @typedef {{text: string|null, error: string|null}} Applied
+ * @typedef {{ok: true, text: string} | {ok: false, why: string}} Applied
  * @typedef {{file: string, line: number, killed: boolean, stale: boolean, why: string}} Planted
  */
 
@@ -49,13 +49,13 @@ function mutants(root) {
  */
 function apply(source, m) {
   const first = source.indexOf(m.find);
-  if (first === -1) return { text: null, error: "its text is not in the file" };
+  if (first === -1) return { ok: false, why: "its text is not in the file" };
   if (source.indexOf(m.find, first + 1) !== -1)
-    return { text: null, error: "its text is in the file more than once" };
+    return { ok: false, why: "its text is in the file more than once" };
   return {
+    ok: true,
     text:
       source.slice(0, first) + m.replace + source.slice(first + m.find.length),
-    error: null,
   };
 }
 
@@ -86,7 +86,13 @@ function lineOf(source, find) {
 function runGroup(root, group) {
   // Emptied rather than removed: node hands its own coverage setting to every child it starts,
   // so a deleted variable comes back, and an empty one is what turns collection off.
+  //
+  // NODE_TEST_CONTEXT is deleted, not emptied, and for a worse failure than coverage: node reads
+  // the key's presence, not its value, so a child that inherits it decides it is a run inside the
+  // run that started it, skips the file, prints a failing test and still exits zero. That reads as
+  // a survivor here, and a check that cannot fail is worse than no check.
   const env = Object.assign({}, process.env, { NODE_V8_COVERAGE: "" });
+  delete env.NODE_TEST_CONTEXT;
   return spawnSync(
     process.execPath,
     [
@@ -115,13 +121,13 @@ function plant(m, o) {
   const file = path.join(o.root, m.file);
   const source = o.read(file);
   const applied = apply(source, m);
-  if (applied.error || applied.text === null)
+  if (!applied.ok)
     return {
       file: m.file,
       line: lineOf(source, m.find),
       killed: false,
       stale: true,
-      why: applied.error || "its text is not in the file",
+      why: applied.why,
     };
   try {
     o.write(file, applied.text);
@@ -212,25 +218,34 @@ function listMode(o) {
     const source = fs.readFileSync(path.join(root, m.file), "utf8");
     const a = apply(source, m);
     return (
-      (a.error ? "stale " : "ok    ") +
+      (a.ok ? "ok    " : "stale ") +
       m.file +
       ":" +
       lineOf(source, m.find) +
       " " +
       m.why +
-      (a.error ? " (" + a.error + ")" : "")
+      (a.ok ? "" : " (" + a.why + ")")
     );
   });
   for (const line of lines) console.log(line);
   return lines.some((l) => l.startsWith("stale")) ? 1 : 0;
 }
 
-if (require.main === module) {
-  if (process.argv.includes("--list")) process.exitCode = listMode({});
-  else cli({});
+/**
+ * The command line as written: `--list` prints the list, nothing runs every fault.
+ * @param {string[]} argv
+ * @param {Object} [o]
+ * @returns {number}
+ */
+function entry(argv, o) {
+  if (argv.includes("--list")) return listMode(Object.assign({}, o));
+  return cli(Object.assign({}, o));
 }
 
+if (require.main === module) process.exitCode = entry(process.argv);
+
 module.exports = {
+  entry,
   main,
   runGroup,
   cli,
