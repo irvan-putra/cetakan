@@ -235,6 +235,11 @@ The lint rules are the mechanical half of one policy. This is the policy itself.
 reason reaches the error output. If a catch there starts turning the failure into a pass, that
 test goes red.
 
+### How a report ends
+
+A report that says only what passed leaves the reader to guess the rest. Every report here ends
+with what was not verified, and [REPORTS.md](REPORTS.md) has the rule and a worked example.
+
 One failure is turned into an answer on purpose rather than raised: `site/app.js` asks the
 server example for `/health`, and a server that is not running comes back as "nothing answered"
 on the page. That is a handled failure and the page says what happened, which is not the same
