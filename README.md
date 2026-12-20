@@ -21,6 +21,8 @@ The roadmap is [ROADMAP.md](ROADMAP.md): one line per item, each pointing at its
 5. Check `LICENSE` (MIT, copyright Irvan Putra) and change it if the new repo is not his.
 6. Install mise (`curl https://mise.run | sh`), then `mise install --locked`, then `npm install`, then `npm run check`.
 
+The Android projects under `android/` carry notes on building without a preinstalled SDK: see [android/TOOLCHAIN.md](android/TOOLCHAIN.md).
+
 ## The demo page
 
 `npm run build` writes the published site to `_site/`: it copies `site/` and renders this
