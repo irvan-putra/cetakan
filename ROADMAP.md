@@ -18,6 +18,9 @@ README has the detail and the table of every check. The demo runs at
 - The container: `server/`, `Dockerfile` and `compose.yaml`, built, started and asked `/health` by `.github/workflows/image.yml`.
 - The scheduled job: `.github/workflows/scheduled.yml` runs `tools/scheduled_job.js` every day at 03:17 UTC and puts its report on the run page.
 - The Android apps: Java, Kotlin and Flutter debug APKs, with their unit tests, Android Lint, `flutter analyze` and `flutter test`, built by `.github/workflows/android.yml`.
+- The app conventions, for a repo that ships a real app: `android/APP-CONVENTIONS.md` holds one repo with the site and the app, the identity rules, the version badge, minimum Android 8, the keystore in Actions secrets with its backup in cadang, the release shape and its two gates, and `android/release/release.yml` is that release workflow ready to copy.
+- The paired feed: `android/PAIRED-FEED.md`, one ciphertext at `feed/index.txt` that only the app holding the private key can read, with the publisher scripts in `tools/` and the wire format `IFW1`.
+- The link list: `SOURCES.md`, one line per external link with the date it was sent, what it is and where the repo uses it, and links matched against the repo by canonical form rather than by string.
 - The Rust crate: `cargo fmt --check`, clippy with warnings as errors, the unit tests, and `cargo llvm-cov` at 100% of lines, in `.github/workflows/rust.yml`.
 - CodeQL code scanning on every push: `.github/workflows/codeql.yml`.
 - The lint rules that stop a failure going quiet: an empty catch, a catch that only rethrows, a thrown string and an empty function all fail `npm run lint`, and the policy they are half of is in the README, "What a failure does".

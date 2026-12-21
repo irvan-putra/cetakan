@@ -18,8 +18,15 @@ The roadmap is [ROADMAP.md](ROADMAP.md): one line per item, each pointing at its
 3. Replace `site/index.html` and `site/app.js` with your own. Keep tests in
    `tools/unit_tests.js`.
 4. Edit `AI-DECLARATION.md`: put the tools you actually used on the "Tools used" line.
-5. Check `LICENSE` (MIT, copyright Irvan Putra) and change it if the new repo is not his.
-6. Install mise (`curl https://mise.run | sh`), then `mise install --locked`, then `npm install`, then `npm run check`.
+5. Start `SOURCES.md`: every external link that belongs to this repo's subject, with the date it
+   was sent, what it is and where the repo uses it. The rules, and how a link is matched against
+   the repo, are in that file.
+6. If the repo will ship a real Android app, read
+   [android/APP-CONVENTIONS.md](android/APP-CONVENTIONS.md) before the first release. One repo
+   holds both the site and the app, and that file has the identity, signing, release and gate
+   rules; [android/PAIRED-FEED.md](android/PAIRED-FEED.md) is a payload only the app can read.
+7. Check `LICENSE` (MIT, copyright Irvan Putra) and change it if the new repo is not his.
+8. Install mise (`curl https://mise.run | sh`), then `mise install --locked`, then `npm install`, then `npm run check`.
 
 The Android projects under `android/` carry notes on building without a preinstalled SDK: see [android/TOOLCHAIN.md](android/TOOLCHAIN.md).
 
@@ -403,6 +410,16 @@ pyright 1.1.414
 
 ## Android and Flutter
 
+The demo apps here are debug builds, and the template stops there. A repo that ships a real app
+keeps the app and the site in one repository, the way
+[tindak](https://github.com/irvan-putra/tindak) does: the Gradle project at the root, the site in
+`pages-base/`, the publisher in `tools/`. A Pages repo holds an APK as easily as any other repo,
+because Pages publishes a folder and a release attaches a file, so do not split the app out.
+[android/APP-CONVENTIONS.md](android/APP-CONVENTIONS.md) has the whole shape: identity, the
+version badge on the icon, minimum Android 8, signing, the release workflow and its two gates.
+A payload only the paired app can read is
+[android/PAIRED-FEED.md](android/PAIRED-FEED.md).
+
 `android/` holds three small demo apps, each a real project that builds a debug APK:
 
 | App     | Where             | What builds it                              |
@@ -439,20 +456,28 @@ Debug only: no keystore, no signing secrets, no releases.
 
 ### Signing a release later
 
-When you want real releases, the key is yours to make and keep:
+When you want real releases, the key and the release follow the same rules for every app in
+this family. `android/APP-CONVENTIONS.md` has the whole shape; this is the short version.
 
-1. Create a keystore outside the repository, for example
-   `keytool -genkeypair -v -keystore ~/keys/upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`.
-   Never commit it, and never paste its passwords into a file in the repo.
-2. Point Gradle at it through environment variables or a `keystore.properties` file that is
-   gitignored, then add a `signingConfigs` block in `app/build.gradle.kts` and use it for the
-   release build type. `System.getenv("CETAKAN_KEYSTORE")` and friends keep the values out of
-   the source.
-3. Put the keystore and its passwords in CI secrets (base64 the keystore into one secret,
-   decode it into a file in the job), and never in the repository or a workflow file.
-4. Remember the key you sign with is the key every future update must be signed with. Lose
-   it and you cannot update that app under the same package name again; Google Play also
-   refuses an update signed with a different key. Back it up somewhere you control.
+1. The keystore lives in GitHub Actions secrets, set by the owner on their own device:
+   `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Never in the repo, a
+   workflow file, a log, an artifact or a message. The signing step decodes it into
+   `$RUNNER_TEMP`, passes the passwords by environment variable rather than argv, and deletes
+   the file when the job ends.
+2. Its encrypted backup lives in the private `cadang` repo, committed by
+   `.github/workflows/key-backup.yml` and encrypted under a recovery password kept in the vault.
+   That is the only second copy, and the job restores the ciphertext once inside the same run to
+   prove it opens.
+3. A release is a manual workflow with a version name and code, a version stamp committed
+   before the tag so a tag reproduces its binary, an APK signed and verified, and one GitHub
+   Release holding that APK. No ZIP, no `.sha256` sidecar, no self-updater in the app, and the
+   previous release stays until the next one has passed its upgrade proof.
+4. The key you sign with is the key every future update must be signed with. Lose it and you
+   cannot update that app under the same package name again; Google Play also refuses an update
+   signed with a different key.
+
+[android/release/release.yml](android/release/release.yml) is that workflow, ready to copy into
+`.github/workflows/` and adjusted where its comments say so.
 
 ## Rust
 
@@ -502,7 +527,8 @@ reserves a name on crates.io or builds a release. Delete `rust/` and
 ## What it does not include
 
 - A release build of anything. The Android apps build debug APKs only, with no keystore and
-  no signing configured.
+  no signing configured; `android/APP-CONVENTIONS.md` is the shape to copy when one ships for
+  real.
 - A deploy for anything but the static site. The APKs are build artifacts, not releases, and
   the container image is built and health-checked in CI but pushed and run nowhere.
 - A published crate. `rust/` is `publish = false`, and no workflow runs `cargo publish` or

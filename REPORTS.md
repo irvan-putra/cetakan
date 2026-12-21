@@ -33,3 +33,19 @@ line saying what did not run and why.
 Nothing in `npm run check` requires a report to name its gaps. A report that omits them still
 passes, and a check group that was skipped prints its reason only when it is skipped, not when
 the run is green. This note is a rule for the person or agent writing a report, not a check.
+
+## A claim about a repo is a claim about its tree
+
+Before saying what a repo cannot hold, list what it holds. "A Pages repository cannot carry an
+APK" is the kind of sentence that sounds structural and is wrong: Pages publishes a folder, a
+release attaches a file, and one repo does both. One call settles it, and the report names the
+call:
+
+```text
+gh api repos/OWNER/REPO/git/trees/main?recursive=1 --jq '.tree[].path'
+```
+
+The same rule catches the smaller version of the same mistake: "this repo has no such link" when
+the link is in `SOURCES.md` with a `www.` in it, or the file is there under another folder name.
+Three links were reported missing from a file that had all three. In both cases the fix is the
+same: say what you listed, not what you assumed.
