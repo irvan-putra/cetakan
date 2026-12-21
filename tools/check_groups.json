@@ -9,7 +9,16 @@
       "types",
       "coverage"
     ],
-    "web": ["html", "css", "markdown", "titles", "links", "build", "a11y"],
+    "web": [
+      "html",
+      "css",
+      "markdown",
+      "sources",
+      "titles",
+      "links",
+      "build",
+      "a11y"
+    ],
     "python": ["python", "pytest"],
     "yaml": ["yaml"],
     "secrets": ["secrets"]

@@ -62,6 +62,10 @@ run = "sh tools/have_files.sh '*.md' && markdownlint-cli2 $(git ls-files '*.md')
 [tasks.yaml]
 run = "sh tools/run.sh sh -c 'sh tools/have_files.sh \"*.yml\" \"*.yaml\" && yamllint $(git ls-files \"*.yml\" \"*.yaml\") && actionlint .github/workflows/*.yml'"
 
+[tasks.sources]
+description = "SOURCES.md: every entry has its date, link, what it is and where it is used"
+run = "node tools/check_sources.js"
+
 [tasks.links]
 run = "sh tools/run.sh sh -c 'sh tools/have_files.sh \"*.html\" \"*.md\" && node tools/check_links.js'"
 

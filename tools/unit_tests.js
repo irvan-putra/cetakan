@@ -232,6 +232,274 @@ t("check_links runs as a script on this repository", () => {
   assert.match(r.stdout, /1 link\(s\) checked/);
 });
 
+// --- tools/check_sources.js: the link list, read as a list ---
+const sources = require("./check_sources.js");
+
+t("check_sources.entries reads list items and skips fenced examples", () => {
+  const text = [
+    "# Links",
+    "- 9 December 2026: <https://a.test> - one. Not used in this repo.",
+    "```text",
+    "- not an entry, it is an example",
+    "```",
+    "  - 9 December 2026: <https://b.test> - nested, still an entry. Not used in this repo.",
+    "prose, not an entry",
+    "~~~",
+    "- 9 December 2026: <https://c.test> - fenced with tildes. Not used in this repo.",
+    "~~~",
+  ].join("\n");
+  assert.deepStrictEqual(
+    sources.entries(text).map((e) => e.line),
+    [2, 6],
+  );
+});
+t("check_sources.whereOf reads both fourth parts", () => {
+  assert.deepStrictEqual(
+    sources.whereOf("x. Used in `README.md`, `ROADMAP.md`."),
+    {
+      start: 3,
+      files: ["README.md", "ROADMAP.md"],
+    },
+  );
+  assert.deepStrictEqual(sources.whereOf("x. Not used in this repo."), {
+    start: 3,
+    files: null,
+  });
+  assert.strictEqual(sources.whereOf("x. Used in the release workflow."), null);
+});
+t("check_sources.canonical drops what SOURCES.md says to drop", () => {
+  assert.strictEqual(
+    sources.canonical("https://www.example.com/page/?utm_source=x"),
+    "example.com/page",
+  );
+  assert.strictEqual(
+    sources.canonical("https://example.com/page/v2/"),
+    "example.com/page",
+  );
+});
+
+/** @param {string} text one entry line @returns {import("./check_sources.js").Read} */
+const readEntry = (text) => sources.read({ line: 7, text }, () => true);
+
+t("check_sources.read passes an entry with its four parts", () => {
+  const r = readEntry(
+    "- 9 December 2026: <https://a.test> - one. Used in `README.md`.",
+  );
+  assert.deepStrictEqual(r.missing, []);
+  assert.strictEqual(r.link, "https://a.test");
+  assert.strictEqual(r.line, 7);
+});
+t("check_sources.read names a missing date", () => {
+  const r = readEntry("- <https://a.test> - one. Used in `README.md`.");
+  assert.match(r.missing[0], /a date at the start/);
+});
+t("check_sources.read names a date that is not a day", () => {
+  const r = readEntry(
+    "- 31 February 2026: <https://a.test> - one. Not used in this repo.",
+  );
+  assert.match(r.missing[0], /is not a day/);
+});
+t("check_sources.read names a month that is not a month", () => {
+  const r = readEntry(
+    "- 9 Foo 2026: <https://a.test> - one. Not used in this repo.",
+  );
+  assert.match(r.missing[0], /is not a day/);
+});
+t("check_sources.read names a missing link", () => {
+  const r = readEntry("- 9 December 2026: one. Not used in this repo.");
+  assert.match(r.missing.join(" "), /a link/);
+  assert.strictEqual(r.link, null);
+});
+t(
+  "check_sources.read names what it is when the line goes straight to the files",
+  () => {
+    const r = readEntry(
+      "- 9 December 2026: <https://a.test> Used in `README.md`.",
+    );
+    assert.match(r.missing.join(" "), /what it is/);
+  },
+);
+t("check_sources.read names a missing fourth part", () => {
+  const r = readEntry("- 9 December 2026: <https://a.test> - one.");
+  assert.match(r.missing.join(" "), /where this repo uses it/);
+});
+t("check_sources.read tells a line everything it is missing at once", () => {
+  const r = readEntry("- <https://a.test>");
+  assert.strictEqual(r.missing.length, 3);
+});
+t("check_sources.read accepts a dead link written in backticks", () => {
+  const r = readEntry(
+    "- 9 December 2026: `https://gone.test/x` - a 404 now. Not used in this repo.",
+  );
+  assert.deepStrictEqual(r.missing, []);
+  assert.strictEqual(r.link, "https://gone.test/x");
+});
+t(
+  "check_sources.read accepts Not used in this repo without looking for files",
+  () => {
+    const r = sources.read(
+      {
+        line: 1,
+        text: "- 9 December 2026: <https://a.test> - one. Not used in this repo.",
+      },
+      () => false,
+    );
+    assert.deepStrictEqual(r.missing, []);
+  },
+);
+t("check_sources.read names a file this repo does not have", () => {
+  const r = sources.read(
+    {
+      line: 1,
+      text: "- 9 December 2026: <https://a.test> - one. Used in `docs/gone.md`.",
+    },
+    () => false,
+  );
+  assert.match(r.missing.join(" "), /a file this repo has: `docs\/gone.md`/);
+});
+t("check_sources.check reports the same link under two spellings", () => {
+  const r = sources.check({
+    text: [
+      "- 9 December 2026: <https://example.com/page/> - one. Not used in this repo.",
+      "- 10 December 2026: <https://www.example.com/page?x=1> - the same page. Not used in this repo.",
+    ].join("\n"),
+    has: () => true,
+  });
+  assert.deepStrictEqual(r.findings, [
+    { line: 2, why: "the same link as line 1, written differently" },
+  ]);
+  assert.strictEqual(r.count, 2);
+});
+t("check_sources.check reads a line with no link and keeps going", () => {
+  const r = sources.check({
+    text: [
+      "- 9 December 2026: one with no link. Not used in this repo.",
+      "- 9 December 2026: <https://a.test> - one. Not used in this repo.",
+    ].join("\n"),
+    has: () => true,
+  });
+  assert.strictEqual(r.count, 2);
+  assert.match(r.findings[0].why, /a link/);
+});
+t(
+  "check_sources.main counts entries in the plural and reports a duplicate",
+  () => {
+    const dir = sourcesRepo(
+      [
+        "- 9 December 2026: <https://example.com/page/> - one. Not used in this repo.",
+        "- 10 December 2026: <https://www.example.com/page?x=1> - the same page. Not used in this repo.",
+      ].join("\n"),
+    );
+    assert.strictEqual(sourcesIn(dir), 1);
+    assert.match(sourcesSaid.join("\n"), /2 entries checked/);
+    assert.match(
+      sourcesSaid.join("\n"),
+      /SOURCES\.md:2: the same link as line 1/,
+    );
+  },
+);
+t("check_sources.check refuses a file with no entries", () => {
+  const r = sources.check({
+    text: "# Links\n\nnothing yet\n",
+    has: () => true,
+  });
+  assert.match(String(r.error), /lists no link/);
+  assert.strictEqual(r.count, 0);
+});
+
+/**
+ * @param {string} body SOURCES.md's content
+ * @param {string[]} [files] other files to create and track
+ * @returns {string} a repository holding that file
+ */
+function sourcesRepo(body, files = []) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-s-"));
+  spawnSync("git", ["init", "-q"], { cwd: dir });
+  fs.writeFileSync(path.join(dir, "SOURCES.md"), body);
+  for (const file of files) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), "x\n");
+  }
+  spawnSync("git", ["add", "-A"], { cwd: dir });
+  return dir;
+}
+/** @type {string[]} What the last sourcesIn() call printed. */
+let sourcesSaid = [];
+/**
+ * Runs check_sources.main in a repository.
+ * @param {string} dir
+ * @returns {number}
+ */
+function sourcesIn(dir) {
+  const cwd = process.cwd(),
+    log = console.log;
+  process.chdir(dir);
+  sourcesSaid = [];
+  console.log = (/** @type {unknown} */ line) => {
+    sourcesSaid.push(String(line));
+  };
+  try {
+    return sources.main();
+  } finally {
+    process.chdir(cwd);
+    console.log = log;
+  }
+}
+const ONE_ENTRY =
+  "- 9 December 2026: <https://a.test> - one. Used in `README.md`.\n";
+
+t("check_sources.main passes this repository's own SOURCES.md", () => {
+  assert.strictEqual(sourcesIn(path.join(__dirname, "..")), 0);
+  assert.match(sourcesSaid.join("\n"), /every one with its four parts/);
+});
+t(
+  "check_sources.main fails a bad entry with its line and what is missing",
+  () => {
+    const dir = sourcesRepo(
+      "# Links\n\n- <https://b.test> - two. Used in `README.md`.\n",
+      ["README.md"],
+    );
+    assert.strictEqual(sourcesIn(dir), 1);
+    assert.match(
+      sourcesSaid.join("\n"),
+      /SOURCES\.md:3: .*a date at the start/,
+    );
+  },
+);
+t("check_sources.main passes an entry whose file is here", () => {
+  assert.strictEqual(sourcesIn(sourcesRepo(ONE_ENTRY, ["README.md"])), 0);
+  assert.match(sourcesSaid.join("\n"), /1 entry checked/);
+});
+t("check_sources.main fails an entry naming a file that is not here", () => {
+  const dir = sourcesRepo(
+    "- 9 December 2026: <https://a.test> - one. Used in `docs/gone.md`.\n",
+  );
+  assert.strictEqual(sourcesIn(dir), 1);
+  assert.match(
+    sourcesSaid.join("\n"),
+    /a file this repo has: `docs\/gone\.md`/,
+  );
+});
+t("check_sources.main fails a file with no entries", () => {
+  assert.strictEqual(sourcesIn(sourcesRepo("# Links\n")), 1);
+  assert.match(sourcesSaid.join("\n"), /lists no link/);
+});
+t("check_sources.main says so when SOURCES.md is missing", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-s-"));
+  spawnSync("git", ["init", "-q"], { cwd: dir });
+  assert.strictEqual(sourcesIn(dir), 1);
+  assert.match(sourcesSaid.join("\n"), /SOURCES\.md is missing/);
+});
+t("check_sources runs as a script on this repository", () => {
+  const r = spawnSync(
+    process.execPath,
+    [path.join(__dirname, "check_sources.js")],
+    { cwd: path.join(__dirname, ".."), encoding: "utf8" },
+  );
+  assert.strictEqual(r.status, 0);
+  assert.match(r.stdout, /every one with its four parts/);
+});
+
 // --- tools/fallback_findings.js: the count a warning sweep watches ---
 const fallbacks = require("./fallback_findings.js");
 
@@ -1592,9 +1860,9 @@ t(
 t(
   "mutation_check reads the list, and refuses an entry that does not apply exactly once",
   () => {
-    assert.strictEqual(mutation.mutants(path.join(__dirname, "..")).length, 2);
+    assert.strictEqual(mutation.mutants(path.join(__dirname, "..")).length, 3);
     // with no root it reads this repository's own list
-    assert.strictEqual(mutation.mutants().length, 2);
+    assert.strictEqual(mutation.mutants().length, 3);
     const m = { find: "a", replace: "b", file: "f", group: "g", why: "w" };
     assert.deepStrictEqual(mutation.apply("xax", m), { ok: true, text: "xbx" });
     assert.deepStrictEqual(mutation.apply("xx", m), {

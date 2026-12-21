@@ -14,6 +14,13 @@
       "replace": "if (true)",
       "group": "fallback_findings counts only its own rule",
       "why": "counting every rule's findings as this one would make the count meaningless"
+    },
+    {
+      "file": "tools/check_sources.js",
+      "find": "if (r.missing.length)",
+      "replace": "if (false)",
+      "group": "check_sources",
+      "why": "a sources check that reads a line missing its date and exits zero is the failure this check exists to stop"
     }
   ]
 }

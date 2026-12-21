@@ -9,15 +9,24 @@ Compiled with AI; every link was fetched once on 21 December 2026.
 
 ## What a line has
 
-One line per link, in four parts, in this order:
+One line per link, four parts in this order: the date he sent it, as `9 December 2026`; the link
+in angle brackets, `<https://...>`, so the link check reads it; what it is, in a few words; and
+where this repo uses it, by file, or `Not used in this repo.` when nothing does.
 
-- the date he sent it, as `9 December 2026`
-- the link in angle brackets, `<https://...>`, so the link check reads it
-- what it is, in a few words
-- where this repo uses it, by file, or `Not used in this repo.` when nothing uses it
+A complete entry line:
 
-A link that no longer opens is written as code with what happened to it, so the link check does
-not chase a dead page.
+```text
+- 9 December 2026: <https://vanipy.com/cetakan> - His cetakan template demo. Used in `README.md`, `ROADMAP.md`.
+```
+
+A link that no longer opens is written in backticks, with what happened to it, so the link check
+does not chase a dead page.
+
+`tools/check_sources.js` reads this file as part of `npm run check`, so the four parts are
+enforced rather than asked for: an entry missing one fails the build with its line number and
+what is missing, a file named after `Used in` that this repo does not have fails, and the same
+link listed twice in two spellings fails. Prose outside a list item is not read as an entry,
+which is why this section describes the shape instead of showing it as a list.
 
 ## How a link is matched to this repo
 

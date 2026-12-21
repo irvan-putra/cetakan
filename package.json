@@ -12,6 +12,7 @@
     "markdown": "mise run markdown",
     "yaml": "mise run yaml",
     "links": "mise run links",
+    "sources": "mise run sources",
     "links:web": "mise run links:web",
     "types": "mise run types",
     "coverage": "mise run coverage",
