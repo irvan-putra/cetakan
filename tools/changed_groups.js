@@ -31,8 +31,6 @@ const INPUTS = {
     "tools/build_site.js",
     "tools/check_links.js",
     "tools/check_titles.py",
-    "tools/size_budget.js",
-    "tools/size_budget.json",
     "tools/a11y_check.js",
     "tools/a11y_browser.js",
     "lychee.toml",

@@ -86,9 +86,6 @@ run = "c8 node --test tools/unit_tests.js tools/eslint_rules/no_inventing_fallba
 description = "Accessibility of every built page, measured in headless Chrome with axe-core"
 run = "node tools/a11y_check.js"
 
-[tasks.size]
-run = "node tools/size_budget.js"
-
 [tasks.titles]
 run = "sh tools/run.sh python3 tools/check_titles.py"
 

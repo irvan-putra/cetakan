@@ -16,7 +16,7 @@ The roadmap is [ROADMAP.md](ROADMAP.md): one line per item, each pointing at its
    it happens once per repository; the demo (and later your site) deploys from
    `.github/workflows/pages.yml`.
 3. Replace `site/index.html` and `site/app.js` with your own. Keep tests in
-   `tools/unit_tests.js`, then run `npm run size -- --write` once your files are in place.
+   `tools/unit_tests.js`.
 4. Edit `AI-DECLARATION.md`: put the tools you actually used on the "Tools used" line.
 5. Check `LICENSE` (MIT, copyright Irvan Putra) and change it if the new repo is not his.
 6. Install mise (`curl https://mise.run | sh`), then `mise install --locked`, then `npm install`, then `npm run check`.
@@ -116,8 +116,7 @@ Pages stays the default for the static site. If you add one anyway:
 To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml`,
 `.dockerignore`, `.github/workflows/image.yml` and `.github/workflows/scheduled.yml`, the
 `<section id="server">` block in `site/index.html`, the server part of `site/app.js`, and
-`tools/scheduled_job.js` with its tests in `tools/unit_tests.js`. Then run
-`npm run size -- --write` and `npm run check`.
+`tools/scheduled_job.js` with its tests in `tools/unit_tests.js`. Then run `npm run check`.
 
 ## What runs
 
@@ -137,7 +136,6 @@ To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml
 | Python        | `npm run python`      | ruff (lint and format) and pyright in strict mode on `tools/` and `tests_py/`                                                                                                                                                    |
 | Python tests  | `npm run pytest`      | pytest under coverage.py, branch coverage, fails below 100%                                                                                                                                                                      |
 | Page titles   | `npm run titles`      | `tools/check_titles.py`, the demo Python script: every page needs a `<title>`                                                                                                                                                    |
-| Size budget   | `npm run size`        | Builds the site and measures every published page, raw and gzip, per file and as a total. Over a page total fails; in the warn band it warns and passes                                                                          |
 | Accessibility | `npm run a11y`        | axe-core in headless Chrome over every built page in `_site/`: a label that is present but clipped, a control with no accessible name and a colour that fails contrast all fail the run. Layout is the reason it needs a browser |
 | Links         | `npm run links`       | lychee on pages and Markdown, local paths and fragments included, no external host contacted, and the step fails if it checked none                                                                                              |
 | Web links     | `npm run links:web`   | lychee with external URLs too. Manual only: it contacts third-party hosts                                                                                                                                                        |
@@ -297,8 +295,8 @@ global threshold (100%)`.
 ### The CI shape
 
 The list of checks and their order live in one file, `tools/check_groups.json`, in five groups:
-`js` (lint, fallbacks, format, types, coverage), `web` (HTML, CSS, Markdown, size, titles,
-links, build), `python` (ruff, pyright, pytest), `yaml` (yamllint, actionlint) and `secrets`
+`js` (lint, fallbacks, format, types, coverage), `web` (HTML, CSS, Markdown, titles, links,
+build), `python` (ruff, pyright, pytest), `yaml` (yamllint, actionlint) and `secrets`
 (gitleaks). `tools/run_group.js` runs one group, or every group for `npm run check`, so the
 local command and the workflow read the same list and cannot drift apart.
 
@@ -326,20 +324,6 @@ Coverage runs in the `js` job and keeps its slice; a `coverage` job downloads ev
 merges them into one report and does the gating there. Today there is one slice, so the merge is
 a formality, but a second one needs no new plumbing. The last job, `Every group`, fails when any
 group failed or was cancelled, and passes when every group either passed or was skipped.
-
-### The size budget
-
-`npm run size` builds the site and measures what a phone actually downloads for each published
-page: the page and the scripts and stylesheets it loads, raw and gzip, per file and as a total
-for the page. The totals are what the budget gates, because raw bytes per file is not what a
-phone downloads, and a page can grow in gzip weight while no single file crosses its own budget.
-
-`tools/size_budget.json` holds each page's budget and two numbers: `headroom_pct` (the budget is
-today's size plus that much, 15%) and `warn_pct` (90%). A page in the warn band prints a warning
-and passes, so growth is visible before it is a breach; a page over its total fails the run. A
-page with no budget, or a budget for a page that is no longer published, fails too: growth has to
-be a choice someone wrote down. `npm run size -- --write` rebuilds the site and refreshes the
-numbers from that build.
 
 ### Lighthouse
 

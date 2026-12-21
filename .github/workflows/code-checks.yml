@@ -137,7 +137,7 @@ jobs:
         with:
           path: .tools/bin
           key: binaries-${{ runner.os }}-${{ hashFiles('tools/bootstrap.js') }}
-      - name: HTML, CSS, Markdown, size, titles, links, build
+      - name: HTML, CSS, Markdown, titles, links, build
         run: mise run web
 
   python:

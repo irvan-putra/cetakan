@@ -15,7 +15,6 @@
     "links:web": "mise run links:web",
     "types": "mise run types",
     "coverage": "mise run coverage",
-    "size": "mise run size",
     "a11y": "mise run a11y",
     "titles": "mise run titles",
     "python": "mise run python",

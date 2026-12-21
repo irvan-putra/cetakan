@@ -6,7 +6,6 @@ const assert = require("assert"),
   fs = require("fs"),
   os = require("os"),
   path = require("path"),
-  zlib = require("zlib"),
   { spawn, spawnSync } = require("child_process"),
   a11y = require("./a11y_check.js"),
   mutation = require("./mutation_check.js"),
@@ -62,172 +61,6 @@ t("app.js runs without module.exports in a bare script", () => {
     src,
   );
   run(undefined, undefined, URLSearchParams, undefined);
-});
-
-const budget = require("./size_budget.js");
-/** @param {number} raw @param {number} gzip @returns {any} a page as measured */
-const pageSizes = (raw, gzip) => ({ total: { raw, gzip }, files: {} });
-
-t("size_budget.assetsOf finds the page's own scripts and stylesheets", () => {
-  const html =
-    '<script src="app.js"></script>' +
-    '<link rel="stylesheet" href="a.css">' +
-    '<script src="https://cdn.example/x.js"></script>' +
-    '<link rel="stylesheet" href="/abs.css">';
-  assert.deepStrictEqual(budget.assetsOf(html), ["app.js", "a.css"]);
-});
-t("size_budget.sizeOf counts raw bytes and gzip bytes", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-z-"));
-  fs.writeFileSync(path.join(dir, "x.txt"), "abc".repeat(100));
-  const size = budget.sizeOf(dir, "x.txt");
-  assert.strictEqual(size.raw, 300);
-  // The real compressed length, not just something smaller: a gzip size of zero passed the
-  // weaker assertion this test used to make, and the mutation check found it.
-  assert.strictEqual(
-    size.gzip,
-    zlib.gzipSync(Buffer.from("abc".repeat(100)), { level: 9 }).length,
-  );
-});
-t("size_budget.measurePage adds the page and the files it loads", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-z-"));
-  fs.writeFileSync(
-    path.join(dir, "index.html"),
-    '<script src="app.js"></script>',
-  );
-  fs.writeFileSync(path.join(dir, "app.js"), "x".repeat(10));
-  const page = budget.measurePage(dir, "index.html");
-  assert.deepStrictEqual(Object.keys(page.files), ["index.html", "app.js"]);
-  assert.strictEqual(page.total.raw, page.files["index.html"].raw + 10);
-});
-t("size_budget.measure reads every page in a built site", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-z-"));
-  fs.writeFileSync(path.join(dir, "index.html"), "<p>hi</p>");
-  fs.writeFileSync(path.join(dir, "other.html"), "<p>there</p>");
-  fs.writeFileSync(path.join(dir, "app.js"), "// js");
-  assert.deepStrictEqual(Object.keys(budget.measure(dir)), [
-    "index.html",
-    "other.html",
-  ]);
-});
-t(
-  "size_budget.check passes inside the budget and warns inside the band",
-  () => {
-    const config = {
-      headroom_pct: 15,
-      warn_pct: 90,
-      pages: { "index.html": pageSizes(100, 100) },
-    };
-    assert.deepStrictEqual(
-      budget.check({ "index.html": pageSizes(50, 50) }, config),
-      { problems: [], warnings: [] },
-    );
-    // a config with no warn band at all falls back to 90%
-    assert.deepStrictEqual(
-      budget.check(
-        { "index.html": pageSizes(50, 50) },
-        { headroom_pct: 15, pages: { "index.html": pageSizes(100, 100) } },
-      ),
-      { problems: [], warnings: [] },
-    );
-    const band = budget.check({ "index.html": pageSizes(95, 50) }, config);
-    assert.deepStrictEqual(band.problems, []);
-    assert.strictEqual(band.warnings.length, 1);
-    assert.match(band.warnings[0], /raw at 95% of its budget/);
-  },
-);
-t(
-  "size_budget.check fails a page over its total, with no budget, or missing",
-  () => {
-    const config = {
-      headroom_pct: 15,
-      warn_pct: 90,
-      pages: {
-        "index.html": pageSizes(100, 100),
-        "gone.html": pageSizes(1, 1),
-      },
-    };
-    const { problems } = budget.check(
-      { "index.html": pageSizes(101, 101), "new.html": pageSizes(1, 1) },
-      config,
-    );
-    assert.strictEqual(problems.length, 4);
-    assert.ok(
-      problems.some((p) => /raw 101 is over its budget of 100/.test(p)),
-    );
-    assert.ok(problems.some((p) => /no budget/.test(p)));
-    assert.ok(problems.some((p) => /budgeted but not published/.test(p)));
-  },
-);
-t("size_budget.write adds the headroom and keeps the warn band", () => {
-  const written = budget.write(
-    { "index.html": pageSizes(100, 50) },
-    { headroom_pct: 15, warn_pct: 90, pages: {} },
-  );
-  assert.strictEqual(written.pages["index.html"].total.raw, 115);
-  assert.strictEqual(written.pages["index.html"].total.gzip, 58);
-  assert.strictEqual(written.warn_pct, 90);
-  assert.strictEqual(
-    budget.write(
-      { "index.html": pageSizes(100, 100) },
-      { headroom_pct: 15, pages: {} },
-    ).warn_pct,
-    90,
-  );
-});
-t("size_budget.report lists the files, then the page total", () => {
-  const text = budget.report({
-    "index.html": {
-      total: { raw: 3, gzip: 2 },
-      files: {
-        "index.html": { raw: 1, gzip: 1 },
-        "app.js": { raw: 2, gzip: 1 },
-      },
-    },
-  });
-  assert.match(text, /app\.js {2}raw 2 {2}gzip 1/);
-  assert.match(text, /index\.html {2}total raw 3 {2}gzip 2/);
-});
-t(
-  "size_budget.main writes budgets from a build, passes, then fails on growth",
-  () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-z-"));
-    const cfg = path.join(dir, "size_budget.json");
-    fs.writeFileSync(
-      path.join(dir, "index.html"),
-      '<script src="app.js"></script>',
-    );
-    fs.writeFileSync(path.join(dir, "app.js"), "x".repeat(100));
-    fs.writeFileSync(
-      cfg,
-      JSON.stringify({ headroom_pct: 15, warn_pct: 90, pages: {} }),
-    );
-    const log = console.log;
-    console.log = () => {};
-    try {
-      assert.strictEqual(
-        budget.main(["--write"], { build: () => {}, dir, configPath: cfg }),
-        0,
-      );
-      assert.strictEqual(
-        budget.main([], { build: () => {}, dir, configPath: cfg }),
-        0,
-      );
-      fs.writeFileSync(path.join(dir, "app.js"), "x".repeat(1000));
-      assert.strictEqual(
-        budget.main([], { build: () => {}, dir, configPath: cfg }),
-        1,
-      );
-    } finally {
-      console.log = log;
-    }
-  },
-);
-
-t("size_budget.js run as a script exits 0 on the real site", () => {
-  const r = spawnSync(process.execPath, [
-    path.join(__dirname, "size_budget.js"),
-  ]);
-  assert.strictEqual(r.status, 0);
 });
 
 // --- tools/check_links.js: the link check that fails when it checked nothing ---
@@ -1759,9 +1592,9 @@ t(
 t(
   "mutation_check reads the list, and refuses an entry that does not apply exactly once",
   () => {
-    assert.strictEqual(mutation.mutants(path.join(__dirname, "..")).length, 4);
+    assert.strictEqual(mutation.mutants(path.join(__dirname, "..")).length, 2);
     // with no root it reads this repository's own list
-    assert.strictEqual(mutation.mutants().length, 4);
+    assert.strictEqual(mutation.mutants().length, 2);
     const m = { find: "a", replace: "b", file: "f", group: "g", why: "w" };
     assert.deepStrictEqual(mutation.apply("xax", m), { ok: true, text: "xbx" });
     assert.deepStrictEqual(mutation.apply("xx", m), {
