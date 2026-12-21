@@ -111,8 +111,11 @@ result. Say both when reporting one.
 - [ ] Keystore made outside the repo, the four secrets set, `key-backup.yml` run once, and its
       restore check printed a SHA-256 fingerprint.
 - [ ] `patuh-gate.yml` added, and green on the pushed tree.
-- [ ] `release.yml` copied from `android/release/release.yml` here, with the marked values
-      changed.
+- [ ] `.github/workflows/release.yml` adapted to this app: the `CHANGE` comments mark the
+      Gradle project, the Gradle file the version is stamped in, the APK's filename, the package
+      id and label the signed APK is checked against, and the notes path. The template's copy
+      releases its demo app, and its patuh gate reports cetakan's inventory-only registry entry
+      until this app is registered as `android-app`.
 - [ ] `docs/releases/<version>.md` written before the run, because the release reads it.
 - [ ] [`SOURCES.md`](../SOURCES.md) lists the links this app's subject came with.
 - [ ] After publishing: the upgrade proof from the previous version, then delete the previous

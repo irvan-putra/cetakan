@@ -453,7 +453,16 @@ host with `flutter create --platforms=android` before building, so the template 
 carry generated platform code. Run the same command once locally if you want the host
 checked in.
 
-Debug only: no keystore, no signing secrets, no releases.
+Those three jobs build debug APKs only: no keystore, no signing secrets, no releases.
+
+`.github/workflows/release.yml` is the one release path, and it is manual: it releases the Java
+demo app, because a template that describes a release and never runs one proves nothing. It
+stops in its first job, with the reason, while the four signing secrets are unset, so a fresh
+repo is unaffected by it; once they are set it stamps the version and commits it before the tag,
+signs the APK, checks the signed APK against the previous release, has patuh check the built
+bytes, and publishes one GitHub Release with `docs/releases/<version>.md` as its notes. A repo
+that ships a real app changes the values its `CHANGE` comments mark and registers the app in
+patuh; a repo that ships no app deletes the file.
 
 ### Signing a release later
 
@@ -477,8 +486,10 @@ this family. `android/APP-CONVENTIONS.md` has the whole shape; this is the short
    cannot update that app under the same package name again; Google Play also refuses an update
    signed with a different key.
 
-[android/release/release.yml](android/release/release.yml) is that workflow, ready to copy into
-`.github/workflows/` and adjusted where its comments say so.
+That workflow is `.github/workflows/release.yml`, wired to the demo app and run by hand. The
+`CHANGE` comments in it mark what a real app points elsewhere: the Gradle project, the Gradle
+file the version is stamped in, the APK's filename, the package id and label the signed APK is
+checked against, and the release notes' path.
 
 ## Rust
 

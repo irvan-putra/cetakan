@@ -1,0 +1,254 @@
+# A release build for the app this repository ships.
+#
+# Manual only: a release is a decision, so nothing here runs on a push. It releases the demo Java
+# app under android/java; a repo with a real app points the marked paths at its own project and
+# re-registers the app in patuh (android/APP-CONVENTIONS.md has the whole shape).
+#
+# It needs four repository secrets, set by the owner on their own device and never committed:
+#   KEYSTORE_BASE64   base64 of the keystore file
+#   KEYSTORE_PASSWORD keystore passphrase
+#   KEY_ALIAS         key alias inside the keystore
+#   KEY_PASSWORD      key passphrase
+# Back those up first: the key is the one every future update must be signed with. Until they are
+# set, the first job stops with a message saying exactly that, rather than failing somewhere
+# further down where the reason is not obvious.
+#
+# The shape, in order: the four secrets present, patuh's source gate on the tree being released,
+# the version stamped and committed before the tag, the unsigned APK built and signed, the signed
+# APK checked against the previous release, the built APK checked by patuh before anything is
+# published, then one GitHub Release holding one APK and notes for this version only.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "versionName, dotted numeric, e.g. 0.4.3"
+        required: true
+      version_code:
+        description: "versionCode, a positive integer above the current one"
+        required: true
+
+permissions:
+  contents: write
+
+# One release build at a time: two runs must not race the version stamp or the tag.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: The signing secrets are set
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Stop with the reason when a signing secret is missing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -eu
+          missing=""
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error title=No signing keystore::This workflow signs a release with a keystore kept in Actions secrets, and$missing is not set. Nothing was built or published. Set all four (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD) in Settings, Secrets and variables, Actions, and back them up into cadang first: android/APP-CONVENTIONS.md has the rules. A repo that does not ship a signed app does not need this workflow at all."
+            exit 1
+          fi
+          echo "all four signing secrets are set"
+
+  consistency:
+    # patuh's pre-publish source gate: package id, version format, lowercase label, permission and
+    # license drift, family icon geometry. Runs on the tree being released.
+    #
+    # cetakan's own registry entry is inventory-only, so today the gate reports that and passes:
+    # the demo app has no package baseline to judge. A repo with a real app registers it as
+    # android-app in irvan-putra/patuh and this gate starts checking the tree for real.
+    needs: preflight
+    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@ff8973e8e83df21c88a88bae58ccafcdba7ffb4e
+    with:
+      app: cetakan
+      published: false
+
+  stamp:
+    # The version is committed before the tag, so every tag's source reproduces its binary.
+    needs: [preflight, consistency]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      stamp_sha: ${{ steps.stamp.outputs.stamp_sha }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate and stamp the version
+        id: stamp
+        env:
+          # Inputs go through the environment, never interpolated into the shell.
+          IN_NAME: ${{ inputs.version_name }}
+          IN_CODE: ${{ inputs.version_code }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$IN_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::bad versionName: $IN_NAME"; exit 1; }
+          [[ "$IN_CODE" =~ ^[0-9]+$ ]] && [ "$IN_CODE" -gt 0 ] || { echo "::error::bad versionCode: $IN_CODE"; exit 1; }
+          # CHANGE: the app's Gradle file, for a repo whose app is not this demo.
+          GRADLE=android/java/app/build.gradle.kts
+          cur_name=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' "$GRADLE")
+          cur_code=$(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' "$GRADLE")
+          if [ "$IN_CODE" = "$cur_code" ] && [ "$IN_NAME" = "$cur_name" ]; then
+            echo "already stamped v$IN_NAME ($IN_CODE) by an earlier run; reusing HEAD"
+            echo "stamp_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ "$IN_CODE" -gt "$cur_code" ] || { echo "::error::versionCode $IN_CODE not above current $cur_code"; exit 1; }
+          [ "$IN_NAME" != "$cur_name" ] || { echo "::error::versionName unchanged ($cur_name)"; exit 1; }
+          # Monotonic against the published release, not only the checked-in Gradle file.
+          pub_tag=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name 2>/dev/null || true)
+          if [ -n "$pub_tag" ]; then
+            pub_name=${pub_tag#v}
+            top=$(printf '%s\n%s\n' "$pub_name" "$IN_NAME" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
+            [ "$top" = "$IN_NAME" ] && [ "$pub_name" != "$IN_NAME" ] || { echo "::error::versionName $IN_NAME not above published $pub_name"; exit 1; }
+          fi
+          sed -i "s/versionName = \".*\"/versionName = \"$IN_NAME\"/" "$GRADLE"
+          sed -i "s/versionCode = .*/versionCode = $IN_CODE/" "$GRADLE"
+          # The version is on the icon as well as in the manifest. A real app copies
+          # tools/version_icons.py from tindak, which redraws every density from versionName; this
+          # demo app ships no launcher icon, so there is nothing to draw and the step says so.
+          if [ -f tools/version_icons.py ]; then
+            python3 tools/version_icons.py
+          else
+            echo "::notice title=No version badge::tools/version_icons.py is not here, so no icon was redrawn. The demo app ships no launcher icon; a real app copies the generator from tindak and this step runs it."
+          fi
+          git config user.name "irvan-putra"
+          git config user.email "irvan.putra@gmail.com"
+          git add -A -- "$GRADLE"
+          if [ -d android/java/app/src/main/res ]; then git add -A -- android/java/app/src/main/res; fi
+          git commit -m "release: stamp v$IN_NAME ($IN_CODE)"
+          git push origin HEAD:main
+          echo "stamp_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [preflight, stamp]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The stamped commit, not the dispatch SHA: the tag must point at the source that built the
+      # APK, and the version has to be in that source.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.stamp.outputs.stamp_sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+      - name: Unit tests
+        # CHANGE: the app's Gradle project, for a repo whose app is not this demo.
+        run: gradle -p android/java testDebugUnitTest
+      - name: Build the unsigned release APK
+        run: gradle -p android/java assembleRelease
+      - name: Sign, show the signer and always clean up the keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          IN_NAME: ${{ inputs.version_name }}
+        run: |
+          set -euo pipefail
+          trap 'rm -f "$RUNNER_TEMP/ks.jks"' EXIT
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/ks.jks"
+          chmod 600 "$RUNNER_TEMP/ks.jks"
+          APK=$(ls android/java/app/build/outputs/apk/release/*-unsigned.apk)
+          # CHANGE: the release asset's filename, <app>-v<version>.apk.
+          OUT="cetakan-v$IN_NAME.apk"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          # Passwords go by environment variable, never on the command line where a log would keep
+          # them.
+          "$BT/apksigner" sign \
+            --ks "$RUNNER_TEMP/ks.jks" \
+            --ks-pass "env:KEYSTORE_PASSWORD" \
+            --key-pass "env:KEY_PASSWORD" \
+            --ks-key-alias "$KEY_ALIAS" \
+            --out "$OUT" "$APK"
+          "$BT/apksigner" verify --print-certs "$OUT" | head -3
+      - name: Check the signed APK against the previous release
+        env:
+          IN_NAME: ${{ inputs.version_name }}
+          IN_CODE: ${{ inputs.version_code }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # The reference is the previous PUBLISHED APK: the signer and the package have to match
+          # it, or the update will not install over what people already have.
+          prev=$(gh release view --repo "${{ github.repository }}" --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -z "$prev" ]; then
+            echo "::notice title=First release::No published APK to compare against, so identity, label and signer were not checked against one. The upgrade proof runs from the next release on."
+            exit 0
+          fi
+          gh release download "$prev" --repo "${{ github.repository }}" --dir "$RUNNER_TEMP/prev" \
+            --pattern '*.apk' --clobber
+          APK="cetakan-v$IN_NAME.apk"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/aapt" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
+          # CHANGE: the package id and the label, for a repo whose app is not this demo.
+          grep -q "^package: name='com.example.cetakan' versionCode='$IN_CODE' versionName='$IN_NAME'" "$RUNNER_TEMP/badging.txt" \
+            || { echo "::error::the APK's package or version does not match the stamped one"; exit 1; }
+          grep -q "application-label:'cetakan'" "$RUNNER_TEMP/badging.txt" \
+            || { echo "::error::the APK's label is not the app's name"; exit 1; }
+          digest() { "$BT/apksigner" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p'; }
+          now=$(digest "$APK")
+          before=$(digest "$RUNNER_TEMP"/prev/*.apk)
+          [ -n "$now" ] && [ "$now" = "$before" ] \
+            || { echo "::error::the APK is not signed by the key that signed $prev"; exit 1; }
+          echo "signer matches $prev: $now"
+          sha256sum "$APK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-apk
+          path: cetakan-v${{ inputs.version_name }}.apk
+          retention-days: 1
+
+  candidate-bytes:
+    # patuh checks the built APK's actual bytes before anything is published, so a defect stops
+    # the release rather than shipping and being detected afterwards.
+    needs: build
+    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@ff8973e8e83df21c88a88bae58ccafcdba7ffb4e
+    with:
+      app: cetakan
+      published: false
+      candidate_apk_artifact: candidate-apk
+      candidate_version: ${{ inputs.version_name }}
+
+  publish:
+    needs: [stamp, build, candidate-bytes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-apk
+          path: dist
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IN_NAME: ${{ inputs.version_name }}
+          STAMP_SHA: ${{ needs.stamp.outputs.stamp_sha }}
+        run: |
+          set -euo pipefail
+          # CHANGE: docs/releases/<version>.md, written before the run, describing this version
+          # only. A missing file fails here rather than publishing an empty release.
+          NOTES="docs/releases/$IN_NAME.md"
+          [ -f "$NOTES" ] || { echo "::error::$NOTES is missing. Write the notes for v$IN_NAME before releasing: a release describes its own version and nothing else."; exit 1; }
+          # One APK, one tag, no ZIP and no .sha256 sidecar: GitHub publishes each asset's digest
+          # itself.
+          gh release create "v$IN_NAME" "dist/cetakan-v$IN_NAME.apk" \
+            --target "$STAMP_SHA" \
+            --title "cetakan v$IN_NAME" \
+            --notes-file "$NOTES"
