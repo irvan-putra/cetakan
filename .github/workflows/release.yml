@@ -93,7 +93,10 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$IN_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::bad versionName: $IN_NAME"; exit 1; }
-          [[ "$IN_CODE" =~ ^[0-9]+$ ]] && [ "$IN_CODE" -gt 0 ] || { echo "::error::bad versionCode: $IN_CODE"; exit 1; }
+          if ! [[ "$IN_CODE" =~ ^[0-9]+$ ]] || [ "$IN_CODE" -le 0 ]; then
+            echo "::error::bad versionCode: $IN_CODE"
+            exit 1
+          fi
           # CHANGE: the app's Gradle file, for a repo whose app is not this demo.
           GRADLE=android/java/app/build.gradle.kts
           cur_name=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' "$GRADLE")
@@ -110,7 +113,10 @@ jobs:
           if [ -n "$pub_tag" ]; then
             pub_name=${pub_tag#v}
             top=$(printf '%s\n%s\n' "$pub_name" "$IN_NAME" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
-            [ "$top" = "$IN_NAME" ] && [ "$pub_name" != "$IN_NAME" ] || { echo "::error::versionName $IN_NAME not above published $pub_name"; exit 1; }
+            if [ "$top" != "$IN_NAME" ] || [ "$pub_name" = "$IN_NAME" ]; then
+              echo "::error::versionName $IN_NAME not above published $pub_name"
+              exit 1
+            fi
           fi
           sed -i "s/versionName = \".*\"/versionName = \"$IN_NAME\"/" "$GRADLE"
           sed -i "s/versionCode = .*/versionCode = $IN_CODE/" "$GRADLE"
@@ -167,7 +173,7 @@ jobs:
           APK=$(ls android/java/app/build/outputs/apk/release/*-unsigned.apk)
           # CHANGE: the release asset's filename, <app>-v<version>.apk.
           OUT="cetakan-v$IN_NAME.apk"
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          BT=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
           # Passwords go by environment variable, never on the command line where a log would keep
           # them.
           "$BT/apksigner" sign \
@@ -194,7 +200,7 @@ jobs:
           gh release download "$prev" --repo "${{ github.repository }}" --dir "$RUNNER_TEMP/prev" \
             --pattern '*.apk' --clobber
           APK="cetakan-v$IN_NAME.apk"
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          BT=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
           "$BT/aapt" dump badging "$APK" > "$RUNNER_TEMP/badging.txt"
           # CHANGE: the package id and the label, for a repo whose app is not this demo.
           grep -q "^package: name='com.example.cetakan' versionCode='$IN_CODE' versionName='$IN_NAME'" "$RUNNER_TEMP/badging.txt" \
@@ -204,8 +210,10 @@ jobs:
           digest() { "$BT/apksigner" verify --print-certs "$1" | sed -n 's/.*certificate SHA-256 digest: //p'; }
           now=$(digest "$APK")
           before=$(digest "$RUNNER_TEMP"/prev/*.apk)
-          [ -n "$now" ] && [ "$now" = "$before" ] \
-            || { echo "::error::the APK is not signed by the key that signed $prev"; exit 1; }
+          if [ -z "$now" ] || [ "$now" != "$before" ]; then
+            echo "::error::the APK is not signed by the key that signed $prev"
+            exit 1
+          fi
           echo "signer matches $prev: $now"
           sha256sum "$APK"
       - uses: actions/upload-artifact@v4
