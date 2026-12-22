@@ -83,10 +83,16 @@ carries an address neither list names, and an allowlist cannot tell that apart f
 agent invented, so the address has to be recorded before the commit lands.
 `.github/workflows/contributors.yml` does it: when a pull request brings an identity neither list
 names, it adds it to `CONTRIBUTORS` on the default branch through `ci/record-contributor.py`, so
-recording a contributor is part of accepting their contribution and nobody has to remember it. The
-workflow runs on `pull_request_target` because a pull request from a fork gets a read-only token,
-and that is safe here because no code from the pull request is checked out or run: it reads the
-pull request's commit metadata through the API and edits one file.
+recording a contributor is part of accepting their contribution and nobody has to remember it.
+
+The workflow runs on `pull_request` and `push`, and not on `pull_request_target`. GitHub's default
+event policy blocks `pull_request_target` in public repositories, so a workflow that starts with it
+never loads at all: every run is a `startup_failure` with no job and no log, which is a red check on
+every push for nothing. `pull_request` needs no policy change: a pull request from a branch in the
+repository gets a token that can write, so it is recorded before it merges, and a pull request from
+a fork gets a read-only token, so that job is skipped and the push that lands the work records it
+from the commits the push carried. Nothing from the pull request is checked out or run either way:
+it reads commit metadata and edits one file.
 
 The guard files, `MAINTAINERS` and the recorder are copies of patuh's own (`irvan-putra/patuh`),
 and patuh fails a repository whose copy drifts from them. Fix the rule in patuh first, then copy it
