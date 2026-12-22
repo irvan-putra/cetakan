@@ -9,14 +9,25 @@ cd "$root"
 # The commit identity, before anything expensive: git has already worked out
 # what it is about to write, so this is the moment to stop a commit that would
 # be authored by somebody else (a fallback address, an agent's invented one).
-# ci/git-identity.sh is the one checked source; ci/push.sh refuses the same
-# commits at the other end.
-want=irvan.putra@gmail.com
+# The recorded lists are the one checked source: MAINTAINERS names the maintainer,
+# CONTRIBUTORS everyone else whose commits are here, and ci/push.sh refuses the
+# same commits at the other end.
 got=$(git var GIT_AUTHOR_IDENT 2>/dev/null | sed -n 's/.*<\(.*\)>.*/\1/p')
-case "$got" in
-    "$want" | irvan-putra@users.noreply.github.com) ;;
+allowed=$(
+    { sed -n 's/^M:[[:space:]]*[^<]*<\([^>]*\)>.*/\1/p' MAINTAINERS 2>/dev/null || true
+      sed -n 's/^E:[[:space:]]*\([^[:space:]]*\).*/\1/p' CONTRIBUTORS 2>/dev/null || true
+    }
+)
+if [ -z "$got" ]; then
+    echo "pre-commit: git resolved no author address at all" >&2
+    echo "pre-commit: run '. ci/git-identity.sh' first; ci/push.sh refuses these commits anyway" >&2
+    exit 1
+fi
+case " $(printf '%s\n' "$allowed" | tr '\n' ' ') " in
+    *" ${got} "*) ;;
     *)
-        echo "pre-commit: this commit would be authored '${got:-nobody}', not $want" >&2
+        echo "pre-commit: this commit would be authored '${got:-nobody}', which neither" >&2
+        echo "pre-commit: MAINTAINERS nor CONTRIBUTORS records" >&2
         echo "pre-commit: run '. ci/git-identity.sh' first; ci/push.sh refuses these commits anyway" >&2
         exit 1
         ;;

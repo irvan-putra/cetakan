@@ -27,10 +27,11 @@ The roadmap is [ROADMAP.md](ROADMAP.md): one line per item, each pointing at its
    rules; [android/PAIRED-FEED.md](android/PAIRED-FEED.md) is a payload only the app can read.
 7. Check `LICENSE` (MIT, copyright Irvan Putra) and change it if the new repo is not his.
 8. Install mise (`curl https://mise.run | sh`), then `mise install --locked`, then `npm install`, then `npm run check`.
-9. Commit as `irvan-putra <irvan.putra@gmail.com>`, and push with `ci/push.sh`: run
-   `. ci/git-identity.sh` before you commit, so the identity comes from the one checked
-   source instead of whatever the shell happens to hold. "How work lands here" has both
-   rules, the identity and the shape the work arrives in.
+9. Commit as `irvan-putra`, at the address `MAINTAINERS` names, and push with `ci/push.sh`: run
+   `. ci/git-identity.sh` before you commit, so the identity comes from the recorded lists instead
+   of whatever the shell happens to hold. If the new repository is not his, edit `MAINTAINERS`;
+   leave `CONTRIBUTORS` empty until somebody else's commits land there. "How work lands here" has
+   the rules and the reason they are shaped this way.
 
 ## How work lands here
 
@@ -49,18 +50,50 @@ branch when the work is big, and a branch is pushed as soon as it is created, so
 local waiting for a batch. Pushing early is also what makes the branch rule work: the pull
 request is the running record only if the commits are there to read.
 
-**Every commit carries the owner's identity.** Commits here are authored and committed by
-`irvan-putra <irvan.putra@gmail.com>`. `ci/git-identity.sh` is the single checked source of
-that identity, and it asks git what it will actually write instead of assuming the
-exports won. `ci/push.sh` sets the identity from that file, refuses to push a commit whose
-author or committer is anything else, and then reads the branch back from the remote to
-check that the tip it verified is the tip that arrived. A bot's address passes, and so
-does an address named in `PUSH_IDENTITY_ALLOW` for that one push; nothing else does.
+**Every commit carries a recorded identity.** Commits here are authored and committed by
+`irvan-putra`, at the address `MAINTAINERS` names. The identity is not remembered by whoever
+commits, and it is not a comment inside the guard: it lives in two files at the root, and the guard
+reads them.
 
-The two files are copies of patuh's own (`irvan-putra/patuh`), and patuh fails a repository
-whose copy drifts from them. Fix the rule in patuh first, then copy it in with patuh's
-`tools/sync_push_guard.py`. The pre-commit hook refuses a commit that would carry another
-identity, before the commit object exists.
+- `MAINTAINERS`, in the Linux kernel's shape: `M:` the maintainer written `Name <address>`, `S:`
+  the status of the entry, `F:` what it covers. This is who owns the repository.
+- `CONTRIBUTORS`, in the kernel's `CREDITS` shape (`N:` name, `E:` address, `D:` what they
+  contributed): everyone else whose commits are here. This is who has landed work.
+
+Why a recorded file, and not something tidier:
+
+- **Not a comment in `ci/git-identity.sh`.** That file is copied into every repository, so an
+  address written there is an address written everywhere, and a personal-data check reads a file
+  like that as leaked data. On 2026-12-22 that was five lines across the family and a blocked
+  deploy.
+- **Not a CI variable.** The guard also runs on a laptop, before the commit object exists, where
+  Actions variables do not exist. A local fallback with nothing to compare against is how the
+  invented identity of 2026-12-22 was written in the first place.
+- **Two lists, not one.** "Who is responsible for this repository" and "whose commits are in it"
+  are different questions. One global list of third parties could not say which repository a person
+  belonged to, so it allowed that person everywhere.
+
+`ci/push.sh` sets the identity from `MAINTAINERS`, refuses a commit whose author or committer is an
+address neither list names and is not a bot's, and then reads the branch back from the remote to
+check that the tip it verified is the tip that arrived. An address named in `PUSH_IDENTITY_ALLOW`
+passes for that one push; nothing else does.
+
+**An outside contributor is recorded by the pull request that brings them.** Their first commit
+carries an address neither list names, and an allowlist cannot tell that apart from an address an
+agent invented, so the address has to be recorded before the commit lands.
+`.github/workflows/contributors.yml` does it: when a pull request brings an identity neither list
+names, it adds it to `CONTRIBUTORS` on the default branch through `ci/record-contributor.py`, so
+recording a contributor is part of accepting their contribution and nobody has to remember it. The
+workflow runs on `pull_request_target` because a pull request from a fork gets a read-only token,
+and that is safe here because no code from the pull request is checked out or run: it reads the
+pull request's commit metadata through the API and edits one file.
+
+The guard files, `MAINTAINERS` and the recorder are copies of patuh's own (`irvan-putra/patuh`),
+and patuh fails a repository whose copy drifts from them. Fix the rule in patuh first, then copy it
+in with patuh's `tools/sync_push_guard.py`, which also creates an empty `CONTRIBUTORS` where a
+repository has none. `CONTRIBUTORS` is never replaced by that tool: every repository's list of
+people is its own. The pre-commit hook refuses a commit that would carry an address neither list
+names, before the commit object exists.
 
 The Android projects under `android/` carry notes on building without a preinstalled SDK: see [android/TOOLCHAIN.md](android/TOOLCHAIN.md).
 
@@ -215,9 +248,9 @@ A fresh clone gets a git pre-commit hook from `npm install` (npm runs `prepare`,
 `tools/install-hooks.sh` and sets `core.hooksPath` to `tools/hooks`). Nothing to install by
 hand. It runs before every commit and stops the commit when any of these fails:
 
-- the commit identity: a commit that would be authored by anything other than
-  `irvan-putra <irvan.putra@gmail.com>` (or the account's GitHub noreply address) is
-  refused before the commit object exists, with the fix named.
+- the commit identity: a commit that would be authored by an address neither `MAINTAINERS` nor
+  `CONTRIBUTORS` names, and that is not a bot's, is refused before the commit object exists, with
+  the fix named.
 - `gitleaks git --staged`: a secret in the changes being committed, before it ever reaches
   the history.
 - `prettier --check`, plus `eslint` on the staged `.js` and `markdownlint` on the staged

@@ -15,6 +15,7 @@ README has the detail and the table of every check. The demo runs at
 - The Pages deploy: `.github/workflows/pages.yml` publishes `_site/` after `npm run check` passes, and reports that Pages is off instead of failing when it is.
 - One command for every check: `npm run check` runs lint, format, duplication, mutation, HTML, CSS, Markdown, YAML with actionlint, types, coverage, page titles, accessibility, ruff and pyright, pytest, local links, the secret scan and the build.
 - The pre-commit hook: gitleaks on the staged changes, then prettier, eslint and markdownlint on the files in the commit, installed by `npm install`.
+- The recorded identity: `MAINTAINERS` and `CONTRIBUTORS` at the root, the guard files that read them, and the workflow that records a newcomer from the pull request that brings them.
 - The container: `server/`, `Dockerfile` and `compose.yaml`, built, started and asked `/health` by `.github/workflows/image.yml`.
 - The scheduled job: `.github/workflows/scheduled.yml` runs `tools/scheduled_job.js` every day at 03:17 UTC and puts its report on the run page.
 - The Android apps: Java, Kotlin and Flutter debug APKs, with their unit tests, Android Lint, `flutter analyze` and `flutter test`, built by `.github/workflows/android.yml`.
