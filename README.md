@@ -43,6 +43,12 @@ and the pull request is opened when the branch starts, not when it is finished. 
 request is then the running record of the work, and it merges when the checks are green.
 Small fixes stay direct to `main`, where a green run is the whole review they need.
 
+**Push the moment a commit exists.** A commit that only lives on the machine that made it is a
+commit one accident can lose. Every meaningful commit is pushed as soon as it exists, on its
+branch when the work is big, and a branch is pushed as soon as it is created, so nothing sits
+local waiting for a batch. Pushing early is also what makes the branch rule work: the pull
+request is the running record only if the commits are there to read.
+
 **Every commit carries the owner's identity.** Commits here are authored and committed by
 `irvan-putra <irvan.putra@gmail.com>`. `ci/git-identity.sh` is the single checked source of
 that identity, and it asks git what it will actually write instead of assuming the
