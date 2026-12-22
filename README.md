@@ -441,6 +441,13 @@ The tests live in `app/src/test/java/com/example/cetakan/` in each app, and
 `android/flutter/test/` in the Flutter one. Add your own there; a failing test fails the
 build.
 
+If you add coverage over those JVM tests, note that Robolectric defines your classes in its
+own classloader, which reports no source location: JaCoCo then counts every class a
+Robolectric test exercises as never run, and the report sits near zero while the suite is
+green. The JaCoCo agent needs `setIncludeNoLocationClasses(true)` (with
+`setExcludes(listOf("jdk.internal.*"))`) before any of it is measured. Seen in jumpa: 9.2%
+with 16 tests running, 41.1% on the same tests once that line was in.
+
 The Flutter app commits `pubspec.yaml` and `lib/`, and the workflow generates the Android
 host with `flutter create --platforms=android` before building, so the template does not
 carry generated platform code. Run the same command once locally if you want the host
