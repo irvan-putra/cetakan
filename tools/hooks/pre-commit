@@ -5,6 +5,23 @@
 set -e
 root=$(git rev-parse --show-toplevel)
 cd "$root"
+
+# The commit identity, before anything expensive: git has already worked out
+# what it is about to write, so this is the moment to stop a commit that would
+# be authored by somebody else (a fallback address, an agent's invented one).
+# ci/git-identity.sh is the one checked source; ci/push.sh refuses the same
+# commits at the other end.
+want=irvan.putra@gmail.com
+got=$(git var GIT_AUTHOR_IDENT 2>/dev/null | sed -n 's/.*<\(.*\)>.*/\1/p')
+case "$got" in
+    "$want" | irvan-putra@users.noreply.github.com) ;;
+    *)
+        echo "pre-commit: this commit would be authored '${got:-nobody}', not $want" >&2
+        echo "pre-commit: run '. ci/git-identity.sh' first; ci/push.sh refuses these commits anyway" >&2
+        exit 1
+        ;;
+esac
+
 export PATH="$root/.tools/bin:$root/.tools/venv/bin:$PATH"
 node tools/bootstrap.js --quiet
 

@@ -27,6 +27,34 @@ The roadmap is [ROADMAP.md](ROADMAP.md): one line per item, each pointing at its
    rules; [android/PAIRED-FEED.md](android/PAIRED-FEED.md) is a payload only the app can read.
 7. Check `LICENSE` (MIT, copyright Irvan Putra) and change it if the new repo is not his.
 8. Install mise (`curl https://mise.run | sh`), then `mise install --locked`, then `npm install`, then `npm run check`.
+9. Commit as `irvan-putra <irvan.putra@gmail.com>`, and push with `ci/push.sh`: run
+   `. ci/git-identity.sh` before you commit, so the identity comes from the one checked
+   source instead of whatever the shell happens to hold. "How work lands here" has both
+   rules, the identity and the shape the work arrives in.
+
+## How work lands here
+
+Two rules, and they hold together: the identity every commit carries, and the shape the
+work arrives in.
+
+**Big work goes on a branch.** Some tasks are big enough that a running record matters more
+than a tidy history. Those commits go on their own branch, one commit per meaningful step,
+and the pull request is opened when the branch starts, not when it is finished. The pull
+request is then the running record of the work, and it merges when the checks are green.
+Small fixes stay direct to `main`, where a green run is the whole review they need.
+
+**Every commit carries the owner's identity.** Commits here are authored and committed by
+`irvan-putra <irvan.putra@gmail.com>`. `ci/git-identity.sh` is the single checked source of
+that identity, and it asks git what it will actually write instead of assuming the
+exports won. `ci/push.sh` sets the identity from that file, refuses to push a commit whose
+author or committer is anything else, and then reads the branch back from the remote to
+check that the tip it verified is the tip that arrived. A bot's address passes, and so
+does an address named in `PUSH_IDENTITY_ALLOW` for that one push; nothing else does.
+
+The two files are copies of patuh's own (`irvan-putra/patuh`), and patuh fails a repository
+whose copy drifts from them. Fix the rule in patuh first, then copy it in with patuh's
+`tools/sync_push_guard.py`. The pre-commit hook refuses a commit that would carry another
+identity, before the commit object exists.
 
 The Android projects under `android/` carry notes on building without a preinstalled SDK: see [android/TOOLCHAIN.md](android/TOOLCHAIN.md).
 
@@ -179,8 +207,11 @@ workflow with the `web_links` box ticked.
 
 A fresh clone gets a git pre-commit hook from `npm install` (npm runs `prepare`, which runs
 `tools/install-hooks.sh` and sets `core.hooksPath` to `tools/hooks`). Nothing to install by
-hand. It runs before every commit and stops the commit when either of these fails:
+hand. It runs before every commit and stops the commit when any of these fails:
 
+- the commit identity: a commit that would be authored by anything other than
+  `irvan-putra <irvan.putra@gmail.com>` (or the account's GitHub noreply address) is
+  refused before the commit object exists, with the fix named.
 - `gitleaks git --staged`: a secret in the changes being committed, before it ever reaches
   the history.
 - `prettier --check`, plus `eslint` on the staged `.js` and `markdownlint` on the staged
