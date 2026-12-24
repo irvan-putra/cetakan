@@ -123,3 +123,11 @@ result. Say both when reporting one.
 
 Building an Android project on a bare box, with no SDK and no root, has its own traps:
 [TOOLCHAIN.md](TOOLCHAIN.md). A feed only the app can read is [PAIRED-FEED.md](PAIRED-FEED.md).
+
+## What the coverage gate counts
+
+Each demo app has a JaCoCo gate at 100% of lines and branches over its own classes. The demo
+`MainActivity` is deliberately not in that count: it is the sample the template hands over, its
+own comment says "Replace it with your app", and every copy deletes it. Counting it would mean
+every copy starts red on a screen it is about to throw away. `Greeting` and anything a copy adds
+are counted, and a new class starts at its real number rather than disappearing into an average.

@@ -35,6 +35,10 @@ jobs:
       # debug APK. Any failure stops the job.
       - name: Test, lint and build
         run: gradle -p android/java testDebugUnitTest lintDebug assembleDebug
+      # The gate: 100% of lines and branches of the classes a copy keeps, no exclusions inside
+      # that set. The demo Activity is not counted, and APP-CONVENTIONS.md says why.
+      - name: Coverage gate
+        run: gradle -p android/java :app:jacocoTestCoverageVerification
       # Log output, not a gate: the checks are the step above, and `|| true` keeps a
       # missing report file from turning this into a second, confusing failure.
       - name: Log the reports when something fails (log output, not a gate)
@@ -60,6 +64,8 @@ jobs:
           gradle-version: "8.7"
       - name: Test, lint and build
         run: gradle -p android/kotlin testDebugUnitTest lintDebug assembleDebug
+      - name: Coverage gate
+        run: gradle -p android/kotlin :app:jacocoTestCoverageVerification
       # Log output, not a gate: same as the Java job above.
       - name: Log the reports when something fails (log output, not a gate)
         if: failure()

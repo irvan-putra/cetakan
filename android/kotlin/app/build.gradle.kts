@@ -41,6 +41,11 @@ val appClasses =
     fileTree(layout.buildDirectory.dir("tmp/kotlin-classes/debug")) {
         include("com/example/cetakan/**")
         exclude("**/R.class", "**/R\$*.class", "**/BuildConfig.class")
+        // The demo Activity is the sample this template hands over - its own comment says
+        // "Replace it with your app" - so a copy deletes it and it is not counted here.
+        // APP-CONVENTIONS.md says the same, so nobody reads the gate as covering a screen
+        // the template does not own.
+        exclude("**/MainActivity*.class")
     }
 
 val coverageExec =
