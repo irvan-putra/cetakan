@@ -29,7 +29,7 @@ android {
 dependencies {
     testImplementation("junit:junit:4.13.2")
 }
-jacoco { toolVersion = "0.8.12" }
+jacoco { toolVersion = "0.8.16" }
 
 // The measured classes are the app's own, from the compile output. Generated classes (R,
 // BuildConfig) are written by the build, not this repo, so they are the only ones left out.
