@@ -110,7 +110,7 @@ result. Say both when reporting one.
 - [ ] `minSdk 26`, and the app runs on a phone at that floor or above.
 - [ ] Keystore made outside the repo, the four secrets set, `key-backup.yml` run once, and its
       restore check printed a SHA-256 fingerprint.
-- [ ] `patuh-gate.yml` added, and green on the pushed tree.
+- [ ] `patuh-gate.yml` present (the template ships it) and green on the pushed tree.
 - [ ] `.github/workflows/release.yml` adapted to this app: the `CHANGE` comments mark the
       Gradle project, the Gradle file the version is stamped in, the APK's filename, the package
       id and label the signed APK is checked against, and the notes path. The template's copy
