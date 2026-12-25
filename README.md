@@ -270,9 +270,9 @@ and the block sat after the content, so no reader saw it either.
 - The run is time-boxed at sixty seconds, and the check stops waiting a hundred and twenty
   seconds after that, so a wedged browser cannot hold a job open. `npm run bombadil --
 --seconds 20` is a shorter run.
-- A repository with no `site/` directory prints that it has no page to drive and skips. The line
-  is printed rather than the step passing quietly: a check that did not run must never look like
-  a check that passed.
+- A repository with no `site/` directory, or a build that produced nothing, fails and says which
+  of the two it was. The check is only for a repository that builds a site, so wiring it without
+  one is a misconfiguration: a check that did not run must never look like a check that passed.
 - A green run prints what it explored: the states it reached, each kind of action and how many
   times it took it, and the locations it visited. A run that drove nothing fails rather than
   passing, the same rule `tools/have_files.sh` applies to an empty file list.

@@ -1906,7 +1906,12 @@ function bombadilOpts(dir, o) {
     {
       root: dir,
       seconds: 60,
-      build: () => {},
+      // The real build writes _site/; a stand-in that wrote nothing would now be caught by
+      // the check's own "the build produced nothing" guard, which is a different test.
+      build: () => {
+        fs.mkdirSync(path.join(dir, "_site"), { recursive: true });
+        fs.writeFileSync(path.join(dir, "_site", "index.html"), "");
+      },
       serve: async () => ({
         url: "http://127.0.0.1:4321/",
         close: async () => {},
@@ -2119,14 +2124,15 @@ t("bombadil_check.summary says what a run explored", () => {
 });
 
 t(
-  "bombadil_check.main says a repository with no site has nothing to drive",
+  "bombadil_check.main fails a repository with no site, rather than passing it",
   async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-m-"));
     const opts = bombadilOpts(dir);
     fs.rmSync(path.join(dir, "site"), { recursive: true });
     const r = await bombadil.main(opts);
-    assert.strictEqual(r.status, "skip");
+    assert.strictEqual(r.status, "error");
     assert.match(String(r.reason), /no site\/ directory/);
+    assert.strictEqual(bombadil.report(r), 1);
   },
 );
 
@@ -2283,10 +2289,10 @@ t("bombadil_check.report prints what it found and sets the code", () => {
   console.log = (/** @type {string} */ line) => lines.push(line);
   try {
     assert.strictEqual(
-      bombadil.report({ status: "skip", reason: "no site/ directory" }),
-      0,
+      bombadil.report({ status: "error", reason: "no site/ directory" }),
+      1,
     );
-    assert.match(lines.join("\n"), /skipped: no site\/ directory/);
+    assert.match(lines.join("\n"), /no site\/ directory/);
     lines.length = 0;
     assert.strictEqual(bombadil.report({ status: "pass" }), 0);
     assert.match(lines.join("\n"), /0 states, 0 locations, , in 0s/);
@@ -2434,7 +2440,9 @@ t(
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-e-"));
       const opts = bombadilOpts(dir);
       fs.rmSync(path.join(dir, "site"), { recursive: true });
-      assert.strictEqual(await bombadil.entry([], opts), 0);
+      // No site to drive is a failure, not a stated skip: wiring this check into a repository
+      // that builds no site is a misconfiguration, and a green would hide it.
+      assert.strictEqual(await bombadil.entry([], opts), 1);
     } finally {
       console.log = old;
     }

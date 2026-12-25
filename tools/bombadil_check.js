@@ -12,6 +12,11 @@
 // deployed URL: a check that contacts a real site is an external-site check, and those are manual
 // here. The origin is the only boundary, so exploration stays inside the page's own links.
 //
+// This check is only for a repository that builds a site: it drives what the build produced.
+// A repository with no site must not wire it at all, and a repository that wires it without one
+// fails here rather than passing with a note, because a check that cannot run is a
+// misconfiguration and a green from it would say nothing (Irvan, 2026-12-26).
+//
 // Run: npm run bombadil                  sixty seconds of exploration
 //      npm run bombadil -- --seconds 20  a shorter run
 //      node tools/bombadil_check.js --serve --port 4321
@@ -75,11 +80,11 @@ const DEFAULT_TYPE = "application/octet-stream";
  */
 
 /**
- * What the check found. `skip` is a repository with no site to drive, and it says so rather than
- * passing quietly: a check that did not run must never look like a check that passed.
+ * What the check found. There is no skip: a repository with no site to drive is an error that
+ * says so, because a check that did not run must never look like a check that passed.
  * @typedef {object} Result
- * @property {"pass"|"violation"|"skip"|"error"} status
- * @property {string} [reason] why it was skipped, or what stopped it running
+ * @property {"pass"|"violation"|"error"} status
+ * @property {string} [reason] what stopped it running
  * @property {number} [states]
  * @property {[string, number][]} [actions]
  * @property {string[]} [locations]
@@ -337,11 +342,20 @@ async function main(o) {
   const trace = path.join(root, TRACE);
   if (!fs.existsSync(path.join(root, "site")))
     return {
-      status: "skip",
+      status: "error",
       reason:
-        "this repository has no site/ directory, so it builds no site and there is no page to drive",
+        "this repository has no site/ directory, so there is no page to drive; this check is only for a repository that builds a site, so wire it there and not here",
     };
   o.build(root);
+  const built = path.join(root, BASE);
+  if (!fs.existsSync(built) || fs.readdirSync(built).length === 0)
+    return {
+      status: "error",
+      reason:
+        "the build produced nothing in " +
+        BASE +
+        "/, so there is no page to drive and a pass would say nothing",
+    };
   fs.mkdirSync(path.dirname(trace), { recursive: true });
   const server = await o.serve(path.join(root, BASE));
   let ran;
@@ -430,10 +444,6 @@ function summary(seen, seconds) {
  * @returns {number}
  */
 function report(r) {
-  if (r.status === "skip") {
-    console.log("bombadil check: skipped: " + r.reason);
-    return 0;
-  }
   if (r.status === "error") {
     console.log("bombadil check: " + r.reason);
     if (r.output) console.log(r.output.trimEnd());
