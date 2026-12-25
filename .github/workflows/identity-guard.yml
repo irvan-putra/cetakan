@@ -36,7 +36,7 @@ jobs:
       # patuh's guard files, at the commit this compares a repository against.
       # Bump it here when patuh's copies change, and move the callers' pins with
       # it; a repository that has not caught up fails on the file it has not got.
-      CANONICAL: c687db538e75c42ec9c25111c911be40ab199de9
+      CANONICAL: 3b872d3b9cf7a5d325fab921a2137b140441a27b
     steps:
       - uses: actions/checkout@v4
         with:
