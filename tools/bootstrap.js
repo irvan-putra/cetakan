@@ -30,9 +30,9 @@ const BINARIES = [
   },
   {
     name: "bombadil",
-    version: "0.8.1",
-    url: "https://github.com/antithesishq/bombadil/releases/download/v0.8.1/bombadil-x86_64-linux",
-    sha256: "5a776ff47bf7408dda3878abd13b8e7757bdf05ec3a7249fcb95b9764181023f",
+    version: "0.9.0",
+    url: "https://github.com/antithesishq/bombadil/releases/download/v0.9.0/bombadil-x86_64-linux",
+    sha256: "8c5d4a2963a2856931f3251630c5627b8b5e84cd1c5f02f0198f6db23c00b7a4",
     // This release publishes the binary itself rather than an archive, so there is no member to
     // extract: the body is written straight to .tools/bin.
     member: null,
