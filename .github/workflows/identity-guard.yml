@@ -13,7 +13,9 @@ name: identity guard
 #       with:
 #         before: ${{ github.event.before }}
 #
-# It reads commits and file bytes only; nothing from the pushed tree is run. The
+# It reads commits and file bytes only; nothing from the pushed tree is run, and it
+# never reaches the network: the guard copies are compared against the digests the
+# repository's own ci/guards.pin records. The
 # hook body is not among the files it compares: that lives in cetakan alone and
 # each repository names the version in ci/hooks.pin, which patuh checks against
 # cetakan's own line for the whole family.
@@ -32,29 +34,43 @@ permissions:
 jobs:
   identity:
     runs-on: ubuntu-latest
-    env:
-      # patuh's guard files, at the commit this compares a repository against.
-      # Bump it here when patuh's copies change, and move the callers' pins with
-      # it; a repository that has not caught up fails on the file it has not got.
-      CANONICAL: 3b872d3b9cf7a5d325fab921a2137b140441a27b
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: The guard files are patuh's copies
+      - name: The guard files are the copies ci/guards.pin records
+        # Offline on purpose: the pin is written when patuh's sync tool runs, so the check
+        # reads the repository and never the network. An unreachable server cannot turn a
+        # green repository red, and a copy that really drifted still fails here.
+        # (Until 2026-12-26 this step fetched raw.githubusercontent.com; a 503 from GitHub
+        # redded onda's identity job with every copy in the tree correct.)
         run: |
           set -eu
+          pin=ci/guards.pin
+          if [ ! -f "$pin" ]; then
+            echo "::error file=$pin::this repository carries no $pin, so its guard copies cannot be checked; run patuh's tools/sync_push_guard.py in a clone"
+            exit 1
+          fi
           failed=0
-          for f in MAINTAINERS ci/git-identity.sh ci/push.sh \
-                   ci/record-contributor.py ci/install-hooks.sh; do
-            curl --fail --silent --show-error --location --retry 3 --max-time 60 \
-              "https://raw.githubusercontent.com/irvan-putra/patuh/${CANONICAL}/${f}" \
-              -o /tmp/canonical
-            if cmp -s /tmp/canonical "$f"; then
+          for f in MAINTAINERS ci/git-identity.sh ci/push.sh ci/record-contributor.py \
+                   ci/install-hooks.sh ci/hooks.pin .github/workflows/contributors.yml; do
+            want=$(awk -v k="$f=" 'index($0, k) == 1 { print substr($0, length(k) + 1); exit }' "$pin")
+            if [ -z "$want" ]; then
+              echo "::error file=$pin::$pin records no digest for $f; run patuh's tools/sync_push_guard.py in a clone"
+              failed=1
+              continue
+            fi
+            if [ ! -f "$f" ]; then
+              echo "::error file=$f::$f is missing and $pin records it; run patuh's tools/sync_push_guard.py in a clone"
+              failed=1
+              continue
+            fi
+            got=$(sha256sum "$f" | cut -d' ' -f1)
+            if [ "$got" = "$want" ]; then
               echo "ok      $f"
             else
-              echo "::error file=${f}::${f} is not patuh's copy at ${CANONICAL}; run tools/sync_push_guard.py in a clone"
+              echo "::error file=$f::$f does not match the digest $pin records, so it has drifted from patuh's copy; run patuh's tools/sync_push_guard.py in a clone"
               failed=1
             fi
           done
