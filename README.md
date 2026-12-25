@@ -251,7 +251,7 @@ workflow with the `web_links` box ticked.
 ### The commit hook
 
 A fresh clone gets a git pre-commit hook from `npm install` (npm runs `prepare`, which runs
-`tools/install-hooks.sh` and sets `core.hooksPath` to `tools/hooks`). Nothing to install by
+`ci/install-hooks.sh` and sets `core.hooksPath` to `tools/hooks`). Nothing to install by
 hand. It runs before every commit and stops the commit when any of these fails:
 
 - the commit identity: a commit that would be authored by an address neither `MAINTAINERS` nor

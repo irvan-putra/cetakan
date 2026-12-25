@@ -123,4 +123,4 @@ description = "Every check, in the order tools/check_groups.json lists them"
 run = "sh tools/check.sh"
 
 [tasks.prepare]
-run = "sh tools/install-hooks.sh"
+run = "sh ci/install-hooks.sh"
