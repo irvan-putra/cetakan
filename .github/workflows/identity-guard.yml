@@ -13,7 +13,10 @@ name: identity guard
 #       with:
 #         before: ${{ github.event.before }}
 #
-# It reads commits and file bytes only; nothing from the pushed tree is run.
+# It reads commits and file bytes only; nothing from the pushed tree is run. The
+# hook body is not among the files it compares: that lives in cetakan alone and
+# each repository names the version in ci/hooks.pin, which patuh checks against
+# cetakan's own line for the whole family.
 on:
   workflow_call:
     inputs:
@@ -33,7 +36,7 @@ jobs:
       # patuh's guard files, at the commit this compares a repository against.
       # Bump it here when patuh's copies change, and move the callers' pins with
       # it; a repository that has not caught up fails on the file it has not got.
-      CANONICAL: a858599d0476c5995edaddd8a8c9a7e8e4b08c32
+      CANONICAL: c687db538e75c42ec9c25111c911be40ab199de9
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,7 +47,7 @@ jobs:
           set -eu
           failed=0
           for f in MAINTAINERS ci/git-identity.sh ci/push.sh \
-                   ci/hooks/pre-commit ci/hooks/pre-push ci/install-hooks.sh; do
+                   ci/record-contributor.py ci/install-hooks.sh; do
             curl --fail --silent --show-error --location --retry 3 --max-time 60 \
               "https://raw.githubusercontent.com/irvan-putra/patuh/${CANONICAL}/${f}" \
               -o /tmp/canonical
@@ -56,6 +59,20 @@ jobs:
             fi
           done
           exit "$failed"
+
+      - name: The hook pin is here and names a version
+        run: |
+          set -eu
+          if [ ! -f ci/hooks.pin ]; then
+            echo "::error file=ci/hooks.pin::this repository carries no ci/hooks.pin, so sh ci/install-hooks.sh would install no hook at all"
+            exit 1
+          fi
+          line=$(head -n 1 ci/hooks.pin)
+          printf '%s\n' "$line" | grep -Eq 'REF=[0-9a-f]{40} PRE_COMMIT=[0-9a-f]{64} PRE_PUSH=[0-9a-f]{64}' || {
+            echo "::error file=ci/hooks.pin::the first line does not name a ref and two digests"
+            exit 1
+          }
+          echo "ok      ci/hooks.pin ${line}"
 
       - name: The commits being pushed carry a recorded identity
         env:
