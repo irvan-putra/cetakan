@@ -69,7 +69,7 @@ jobs:
     # the demo app has no package baseline to judge. A repo with a real app registers it as
     # android-app in irvan-putra/patuh and this gate starts checking the tree for real.
     needs: preflight
-    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@6a20bdc136ffcace963817215673bec2e1351ad4
+    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@15c07a118035955e9b7c988121f242206f731259
     with:
       app: cetakan
       published: false
@@ -226,7 +226,7 @@ jobs:
     # patuh checks the built APK's actual bytes before anything is published, so a defect stops
     # the release rather than shipping and being detected afterwards.
     needs: build
-    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@6a20bdc136ffcace963817215673bec2e1351ad4
+    uses: irvan-putra/patuh/.github/workflows/release-gate.yml@15c07a118035955e9b7c988121f242206f731259
     with:
       app: cetakan
       published: false
