@@ -25,7 +25,7 @@ The roadmap is [ROADMAP.md](https://github.com/irvan-putra/cetakan/blob/main/ROA
    [android/APP-CONVENTIONS.md](https://github.com/irvan-putra/cetakan/blob/main/android/APP-CONVENTIONS.md) before the first release. One repo
    holds both the site and the app, and that file has the identity, signing, release and gate
    rules; [android/PAIRED-FEED.md](https://github.com/irvan-putra/cetakan/blob/main/android/PAIRED-FEED.md) is a payload only the app can read.
-7. Check `LICENSE` (MIT, copyright Irvan Putra) and change it if the new repo is not his.
+7. Check `LICENSE` (AGPL-3.0, copyright Irvan Putra) and change it if the new repo is not his.
 8. Install mise (`curl https://mise.run | sh`), then `mise install --locked`, then `npm install`, then `npm run check`.
 9. Commit as `irvan-putra`, at the address `MAINTAINERS` names, and push with `ci/push.sh`: run
    `. ci/git-identity.sh` before you commit, so the identity comes from the recorded lists instead
