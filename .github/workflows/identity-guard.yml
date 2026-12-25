@@ -1,0 +1,102 @@
+name: identity guard
+
+# Reusable check for this family's repositories: every commit a push carries is
+# authored and committed by somebody the repository records, and the guard files
+# it carries are patuh's copies.
+#
+# Call it from a workflow that runs on push, pinned to a full commit sha (a tag
+# or a branch can move under a check):
+#
+#   jobs:
+#     identity:
+#       uses: irvan-putra/cetakan/.github/workflows/identity-guard.yml@<full sha>
+#       with:
+#         before: ${{ github.event.before }}
+#
+# It reads commits and file bytes only; nothing from the pushed tree is run.
+on:
+  workflow_call:
+    inputs:
+      before:
+        description: "the commit before the push; empty or all zeroes checks the pushed commit alone"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    env:
+      # patuh's guard files, at the commit this compares a repository against.
+      # Bump it here when patuh's copies change, and move the callers' pins with
+      # it; a repository that has not caught up fails on the file it has not got.
+      CANONICAL: a858599d0476c5995edaddd8a8c9a7e8e4b08c32
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: The guard files are patuh's copies
+        run: |
+          set -eu
+          failed=0
+          for f in MAINTAINERS ci/git-identity.sh ci/push.sh \
+                   ci/hooks/pre-commit ci/hooks/pre-push ci/install-hooks.sh; do
+            curl --fail --silent --show-error --location --retry 3 --max-time 60 \
+              "https://raw.githubusercontent.com/irvan-putra/patuh/${CANONICAL}/${f}" \
+              -o /tmp/canonical
+            if cmp -s /tmp/canonical "$f"; then
+              echo "ok      $f"
+            else
+              echo "::error file=${f}::${f} is not patuh's copy at ${CANONICAL}; run tools/sync_push_guard.py in a clone"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      - name: The commits being pushed carry a recorded identity
+        env:
+          BEFORE: ${{ inputs.before }}
+        run: |
+          set -eu
+          # The lists and the shape test, without this file setting an identity:
+          # the commits are already written and are what gets read here.
+          GIT_IDENTITY_QUERY=1 . ci/git-identity.sh
+          if [ -z "${BEFORE:-}" ] || [ "${BEFORE}" = "0000000000000000000000000000000000000000" ]; then
+            revs=$(git rev-parse HEAD)
+          else
+            revs=$(git rev-list "${BEFORE}..HEAD")
+          fi
+          bad=""
+          for sha in $revs; do
+            for field in author committer; do
+              if [ "$field" = author ]; then
+                name=$(git log -1 --format=%an "$sha")
+                email=$(git log -1 --format=%ae "$sha")
+              else
+                name=$(git log -1 --format=%cn "$sha")
+                email=$(git log -1 --format=%ce "$sha")
+              fi
+              case " $GIT_IDENTITY_ALLOWED $GIT_IDENTITY_PLATFORM_EMAIL " in
+                *" ${email} "*) continue ;;
+              esac
+              case "$email" in
+                *"[bot]"*|"$GIT_IDENTITY_PLATFORM_EMAIL") continue ;;
+              esac
+              if why=$(git_identity_maintainer_shaped "$email" "$name"); then
+                bad=$(printf '%s\n  %s %s %s <%s>: %s' "$bad" "$sha" "$field" "$name" "$email" "$why")
+              else
+                bad=$(printf '%s\n  %s %s %s <%s>: nobody here records it' "$bad" "$sha" "$field" "$name" "$email")
+              fi
+            done
+          done
+          if [ -n "$bad" ]; then
+            echo "identity guard: these commits do not carry a recorded identity:" >&2
+            printf '%s\n' "$bad" >&2
+            echo "identity guard: fix them with ci/git-identity.sh and a rewrite, or record the author in CONTRIBUTORS" >&2
+            exit 1
+          fi
+          echo "identity guard: every commit checked carries a recorded identity"
