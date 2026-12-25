@@ -35,6 +35,10 @@ const INPUTS = {
     "tools/check_titles.py",
     "tools/a11y_check.js",
     "tools/a11y_browser.js",
+    "tools/bombadil_check.js",
+    // The versions the fetched binaries are pinned to live here, bombadil's among them, so a bump
+    // has to run the checks that use them.
+    "tools/bootstrap.js",
     "lychee.toml",
     ".htmlvalidate.json",
     ".stylelintrc.json",

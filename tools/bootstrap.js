@@ -28,6 +28,15 @@ const BINARIES = [
     sha256: "73657a111819a30c47c08352896796f23d64e4eb2b3ed39b6d32149241566fc5",
     member: "lychee-x86_64-unknown-linux-musl/lychee",
   },
+  {
+    name: "bombadil",
+    version: "0.8.1",
+    url: "https://github.com/antithesishq/bombadil/releases/download/v0.8.1/bombadil-x86_64-linux",
+    sha256: "5a776ff47bf7408dda3878abd13b8e7757bdf05ec3a7249fcb95b9764181023f",
+    // This release publishes the binary itself rather than an archive, so there is no member to
+    // extract: the body is written straight to .tools/bin.
+    member: null,
+  },
 ];
 
 /** @param {Buffer} buf */
@@ -58,7 +67,7 @@ function get(url) {
 }
 
 /**
- * @param {{ name: string, version: string, url: string, sha256: string, member: string }} tool
+ * @param {{ name: string, version: string, url: string, sha256: string, member: string|null }} tool
  * @param {any} o
  */
 async function ensureBinary(tool, o) {
@@ -76,10 +85,16 @@ async function ensureBinary(tool, o) {
       tool.name + " checksum mismatch: " + got + " is not " + tool.sha256,
     );
   fs.mkdirSync(o.tools, { recursive: true });
+  fs.mkdirSync(o.bin, { recursive: true });
+  if (tool.member === null) {
+    fs.writeFileSync(target, body);
+    fs.chmodSync(target, 0o755);
+    o.say("fetched " + tool.name + " " + tool.version);
+    return;
+  }
   const tgz = path.join(o.tools, tool.name + ".tar.gz");
   fs.writeFileSync(tgz, body);
   o.run("tar", ["xzf", tgz, "-C", o.tools, tool.member]);
-  fs.mkdirSync(o.bin, { recursive: true });
   fs.renameSync(path.join(o.tools, tool.member), target);
   fs.chmodSync(target, 0o755);
   fs.rmSync(tgz, { force: true });

@@ -17,6 +17,7 @@
     "types": "mise run types",
     "coverage": "mise run coverage",
     "a11y": "mise run a11y",
+    "bombadil": "mise run bombadil",
     "titles": "mise run titles",
     "python": "mise run python",
     "pytest": "mise run pytest",

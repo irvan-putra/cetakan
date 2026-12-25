@@ -92,6 +92,10 @@ run = "c8 node --test tools/unit_tests.js tools/eslint_rules/no_inventing_fallba
 description = "Accessibility of every built page, measured in headless Chrome with axe-core"
 run = "node tools/a11y_check.js"
 
+[tasks.bombadil]
+description = "Bombadil drives the built site in a browser: an uncaught exception, an error log or a 4xx fails the run"
+run = "sh tools/run.sh node tools/bombadil_check.js"
+
 [tasks.titles]
 run = "sh tools/run.sh python3 tools/check_titles.py"
 

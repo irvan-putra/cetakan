@@ -11,6 +11,7 @@ const assert = require("assert"),
   mutation = require("./mutation_check.js"),
   a11yBrowser = require("./a11y_browser.js"),
   boot = require("./bootstrap.js"),
+  bombadil = require("./bombadil_check.js"),
   buildSite = require("./build_site.js"),
   job = require("./scheduled_job.js"),
   serverApp = require("../server/app.js"),
@@ -1085,14 +1086,23 @@ t(
   },
 );
 
-t("bootstrap fetches a pinned binary once", async () => {
+/**
+ * What a bootstrap test runs over: a fresh directory, a fetch that answers with the pinned body,
+ * and a run that records what it was asked to do.
+ * @param {string[]} log
+ */
+function fetchOpts(log) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-b-"));
-  /** @type {string[]} */
-  const log = [];
-  const o = Object.assign(tmpOpts(dir), {
+  return Object.assign(tmpOpts(dir), {
     get: () => Promise.resolve(Buffer.from("payload")),
     run: fakeRun(log),
   });
+}
+
+t("bootstrap fetches a pinned binary once", async () => {
+  /** @type {string[]} */
+  const log = [];
+  const o = fetchOpts(log);
   await boot.ensureBinary(fakeTool("pkg/bin"), o);
   assert.ok(fs.existsSync(path.join(o.bin, "fake")));
   assert.ok(log[0].startsWith("tar xzf "));
@@ -1100,6 +1110,27 @@ t("bootstrap fetches a pinned binary once", async () => {
   await boot.ensureBinary(fakeTool("pkg/bin"), o);
   assert.strictEqual(log.length, before);
 });
+
+t(
+  "bootstrap writes a release that is the binary itself, with no archive to unpack",
+  async () => {
+    /** @type {string[]} */
+    const log = [];
+    const o = fetchOpts(log);
+    const raw = {
+      name: "fake",
+      version: "1.0.0",
+      url: "https://example.invalid/fake",
+      sha256: boot.sha256(Buffer.from("payload")),
+      member: null,
+    };
+    await boot.ensureBinary(raw, o);
+    const file = path.join(o.bin, "fake");
+    assert.strictEqual(fs.readFileSync(file, "utf8"), "payload");
+    assert.strictEqual(fs.statSync(file).mode & 0o777, 0o755);
+    assert.deepStrictEqual(log, []);
+  },
+);
 
 t("bootstrap refuses a wrong checksum and a foreign platform", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-b-"));
@@ -1801,6 +1832,614 @@ t("a11y_check.cli and entry report through the exit code", async () => {
     process.exitCode = oldCode;
   }
 });
+
+// --- tools/bombadil_check.js: the property-based run against the built site ---
+
+/**
+ * One state of a trace, in the shape `bombadil trace --json` prints it.
+ * @param {number} index
+ * @param {Object|null} action
+ * @param {string|null} url
+ * @param {{name: string}[]} [violations]
+ */
+const traceState = (index, action, url, violations) => ({
+  index,
+  metadata: {
+    action,
+    state: { url },
+    violations: violations || [],
+  },
+  payload_bytes: 10,
+});
+
+/** @param {Object[]} states */
+const traceJson = (states) =>
+  states.map((s) => JSON.stringify(s)).join("\n") + "\n";
+
+/**
+ * An executable stand-in for the bombadil binary, so a test can choose what it answers.
+ * @param {string} dir
+ * @param {string} name
+ * @param {string} body
+ * @returns {string}
+ */
+function fakeBinary(dir, name, body) {
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, body);
+  fs.chmodSync(file, 0o755);
+  return file;
+}
+
+/**
+ * One request to a server a test started, answered with its status, type and body.
+ * @param {string} url
+ * @returns {Promise<{status: number, type: string, body: string}>}
+ */
+function fetchText(url) {
+  return new Promise((resolve, reject) => {
+    httpServer
+      .get(url, (res) => {
+        /** @type {Buffer[]} */
+        const chunks = [];
+        res.on("data", (c) => chunks.push(c));
+        res.on("end", () =>
+          resolve({
+            status: res.statusCode || 0,
+            type: String(res.headers["content-type"] || ""),
+            body: Buffer.concat(chunks).toString("utf8"),
+          }),
+        );
+      })
+      .on("error", reject);
+  });
+}
+
+/**
+ * A root with a site/ directory, and everything main reaches outside node handed to it, so the
+ * check's own logic runs without a browser or a site.
+ * @param {string} dir
+ * @param {Object} [o]
+ */
+function bombadilOpts(dir, o) {
+  fs.mkdirSync(path.join(dir, "site"), { recursive: true });
+  return Object.assign(
+    {
+      root: dir,
+      seconds: 60,
+      build: () => {},
+      serve: async () => ({
+        url: "http://127.0.0.1:4321/",
+        close: async () => {},
+      }),
+      run: async () => ({ code: 0, output: "", timedOut: false }),
+      readTrace: () => "",
+    },
+    o,
+  );
+}
+
+t(
+  "bombadil_check.fileFor names a file inside the site and refuses one outside it",
+  () => {
+    assert.strictEqual(bombadil.fileFor("/s", "/"), "/s/index.html");
+    assert.strictEqual(bombadil.fileFor("/s", "/app.js"), "/s/app.js");
+    assert.strictEqual(bombadil.fileFor("/s", "/sub/"), "/s/sub/index.html");
+    assert.strictEqual(bombadil.fileFor("/s", "/../etc/passwd"), null);
+    assert.strictEqual(bombadil.fileFor("/s", "/%2e%2e/etc/passwd"), null);
+    assert.strictEqual(bombadil.fileFor("/s", "/%zz"), null);
+    assert.strictEqual(bombadil.fileFor("/s", "/."), null);
+  },
+);
+
+t(
+  "bombadil_check.serve answers the site's files, a 404 and a path it will not serve",
+  async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-s-"));
+    fs.writeFileSync(path.join(dir, "index.html"), "<!doctype html>");
+    fs.writeFileSync(path.join(dir, "app.js"), "//");
+    fs.writeFileSync(path.join(dir, "thing.weird"), "bytes");
+    const served = await bombadil.serve(dir);
+    try {
+      const page = await fetchText(served.url);
+      assert.strictEqual(page.status, 200);
+      assert.match(page.type, /text\/html/);
+      assert.strictEqual(page.body, "<!doctype html>");
+      const script = await fetchText(served.url + "app.js");
+      assert.match(script.type, /text\/javascript/);
+      const odd = await fetchText(served.url + "thing.weird");
+      assert.strictEqual(odd.type, "application/octet-stream");
+      const missing = await fetchText(served.url + "missing.html");
+      assert.strictEqual(missing.status, 404);
+      assert.match(missing.body, /not found: \/missing\.html/);
+      const refused = await fetchText(served.url + "%zz");
+      assert.strictEqual(refused.status, 400);
+      const asked = await fetchText(served.url + "?name=Budi");
+      assert.strictEqual(asked.status, 200);
+    } finally {
+      await served.close();
+    }
+  },
+);
+
+t("bombadil_check.serve refuses a port another server is on", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-s-"));
+  const first = await bombadil.serve(dir);
+  try {
+    const port = Number(new URL(first.url).port);
+    await assert.rejects(bombadil.serve(dir, { port }), /EADDRINUSE/);
+  } finally {
+    await first.close();
+  }
+});
+
+t("bombadil_check.chromeEnv hands bombadil the browser the box names", () => {
+  assert.strictEqual(
+    bombadil.chromeEnv({ CHROME_PATH: "/usr/bin/google-chrome" }).CHROME,
+    "/usr/bin/google-chrome",
+  );
+  assert.strictEqual(
+    bombadil.chromeEnv({ CHROME: "/x", CHROME_PATH: "/y" }).CHROME,
+    "/x",
+  );
+  assert.deepStrictEqual(bombadil.chromeEnv({}), {});
+});
+
+t("bombadil_check.build writes the built site into _site", () => {
+  const root = path.join(__dirname, "..");
+  bombadil.build(root);
+  assert.ok(fs.existsSync(path.join(root, "_site", "index.html")));
+});
+
+t(
+  "bombadil_check.run passes the run's flags and reads the exit code",
+  async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-r-"));
+    const bin = fakeBinary(
+      dir,
+      "bombadil",
+      '#!/bin/sh\nprintf "%s\\n" "$@"\nexit 2\n',
+    );
+    const r = await bombadil.run({
+      bin,
+      url: "http://127.0.0.1:4321/",
+      seconds: 5,
+      trace: path.join(dir, "trace.bin"),
+      cwd: dir,
+      env: { PATH: String(process.env.PATH) },
+    });
+    assert.strictEqual(r.code, 2);
+    assert.strictEqual(r.timedOut, false);
+    assert.match(r.output, /^browser\ntest\n--headless\n--no-sandbox\n/);
+    assert.match(r.output, /--exit-on-violation/);
+    assert.match(r.output, /--time-limit\n5s/);
+    assert.match(r.output, /--output-path-overwrite/);
+    assert.match(r.output, /http:\/\/127\.0\.0\.1:4321\//);
+  },
+);
+
+t(
+  "bombadil_check.run answers when the binary is not there at all",
+  async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-r-"));
+    const r = await bombadil.run({
+      bin: path.join(dir, "not-here"),
+      url: "http://127.0.0.1:4321/",
+      seconds: 1,
+      trace: path.join(dir, "trace.bin"),
+      cwd: dir,
+    });
+    assert.strictEqual(r.code, null);
+    assert.strictEqual(r.timedOut, false);
+    assert.match(r.output, /ENOENT/);
+  },
+);
+
+t(
+  "bombadil_check.run stops waiting for a browser that never answers",
+  async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-r-"));
+    const bin = fakeBinary(dir, "slow", "#!/bin/sh\nsleep 5\n");
+    const r = await bombadil.run({
+      bin,
+      url: "http://127.0.0.1:4321/",
+      seconds: 0,
+      trace: path.join(dir, "trace.bin"),
+      cwd: dir,
+      grace: 0.001,
+    });
+    assert.strictEqual(r.timedOut, true);
+  },
+);
+
+t(
+  "bombadil_check.explored counts the states, actions and locations of a run",
+  () => {
+    const json =
+      "\n" +
+      traceJson([
+        traceState(0, null, "http://127.0.0.1:4321/"),
+        traceState(1, { Click: {} }, "http://127.0.0.1:4321/"),
+        traceState(2, { ScrollDown: {} }, "http://127.0.0.1:4321/about/"),
+        traceState(3, { Click: {} }, null),
+        traceState(4, "Reload", "http://127.0.0.1:4321/"),
+      ]);
+    assert.deepStrictEqual(bombadil.explored(json), {
+      states: 5,
+      actions: [
+        ["Click", 2],
+        ["Reload", 1],
+        ["ScrollDown", 1],
+      ],
+      locations: ["http://127.0.0.1:4321/", "http://127.0.0.1:4321/about/"],
+    });
+  },
+);
+
+t("bombadil_check.violations reads the properties a trace records", () => {
+  const json = traceJson([
+    traceState(0, null, "http://127.0.0.1:4321/"),
+    traceState(1, null, "http://127.0.0.1:4321/about/", [
+      { name: "noUncaughtExceptions" },
+    ]),
+    traceState(2, null, null, [{ name: "noConsoleErrors" }]),
+    { index: 3, metadata: {} },
+  ]);
+  assert.deepStrictEqual(bombadil.violations(json), [
+    { property: "noUncaughtExceptions", url: "http://127.0.0.1:4321/about/" },
+    { property: "noConsoleErrors", url: "" },
+  ]);
+});
+
+t("bombadil_check.flag reads the number after it and falls back", () => {
+  assert.strictEqual(bombadil.flag(["--seconds", "20"], "--seconds", 60), 20);
+  assert.strictEqual(bombadil.flag([], "--seconds", 60), 60);
+  assert.strictEqual(bombadil.flag(["--seconds", "soon"], "--seconds", 60), 60);
+  assert.strictEqual(bombadil.flag(["--seconds", "0"], "--seconds", 60), 60);
+});
+
+t("bombadil_check.summary says what a run explored", () => {
+  assert.strictEqual(
+    bombadil.summary(
+      {
+        states: 5,
+        actions: [
+          ["Click", 3],
+          ["Wait", 1],
+        ],
+        locations: ["u"],
+      },
+      60,
+    ),
+    "5 states, 1 location, 3 Click, 1 Wait, in 60s",
+  );
+  assert.strictEqual(
+    bombadil.summary({ states: 2, actions: [], locations: ["a", "b"] }, 5),
+    "2 states, 2 locations, , in 5s",
+  );
+});
+
+t(
+  "bombadil_check.main says a repository with no site has nothing to drive",
+  async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-m-"));
+    const opts = bombadilOpts(dir);
+    fs.rmSync(path.join(dir, "site"), { recursive: true });
+    const r = await bombadil.main(opts);
+    assert.strictEqual(r.status, "skip");
+    assert.match(String(r.reason), /no site\/ directory/);
+  },
+);
+
+t(
+  "bombadil_check.main passes a clean run and says what it explored",
+  async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-m-"));
+    const json = traceJson([
+      traceState(0, null, "http://127.0.0.1:4321/"),
+      traceState(1, { Click: {} }, "http://127.0.0.1:4321/"),
+      traceState(2, { ScrollDown: {} }, "http://127.0.0.1:4321/about/"),
+    ]);
+    const r = await bombadil.main(
+      bombadilOpts(dir, { seconds: 5, readTrace: () => json }),
+    );
+    assert.strictEqual(r.status, "pass");
+    assert.strictEqual(r.states, 3);
+    assert.strictEqual(r.seconds, 5);
+    assert.deepStrictEqual(r.actions, [
+      ["Click", 1],
+      ["ScrollDown", 1],
+    ]);
+    assert.deepStrictEqual(r.locations, [
+      "http://127.0.0.1:4321/",
+      "http://127.0.0.1:4321/about/",
+    ]);
+    assert.ok(fs.existsSync(path.join(dir, ".tools", "bombadil")));
+  },
+);
+
+t("bombadil_check.main fails a violation and keeps the trace", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-m-"));
+  const json = traceJson([
+    traceState(0, null, "http://127.0.0.1:4321/about/", [
+      { name: "noUncaughtExceptions" },
+    ]),
+  ]);
+  const r = await bombadil.main(
+    bombadilOpts(dir, {
+      run: async () => ({
+        code: 2,
+        output: "noUncaughtExceptions was violated",
+        timedOut: false,
+      }),
+      readTrace: () => json,
+    }),
+  );
+  assert.strictEqual(r.status, "violation");
+  assert.deepStrictEqual(r.violations, [
+    { property: "noUncaughtExceptions", url: "http://127.0.0.1:4321/about/" },
+  ]);
+  assert.match(String(r.output), /was violated/);
+  assert.strictEqual(
+    r.trace,
+    path.join(dir, ".tools", "bombadil", "trace.bin"),
+  );
+});
+
+t(
+  "bombadil_check.main fails a violation the exit code did not show, and one with no trace",
+  async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-m-"));
+    const json = traceJson([
+      traceState(0, null, "http://127.0.0.1:4321/", [
+        { name: "noConsoleErrors" },
+      ]),
+    ]);
+    const found = await bombadil.main(
+      bombadilOpts(dir, { readTrace: () => json }),
+    );
+    assert.strictEqual(found.status, "violation");
+    assert.deepStrictEqual(found.violations, [
+      { property: "noConsoleErrors", url: "http://127.0.0.1:4321/" },
+    ]);
+    assert.strictEqual(found.states, 1);
+    const empty = await bombadil.main(
+      bombadilOpts(dir, {
+        run: async () => ({ code: 2, output: "violated", timedOut: false }),
+      }),
+    );
+    assert.strictEqual(empty.status, "violation");
+    assert.deepStrictEqual(empty.violations, [
+      { property: "a property bombadil checks", url: "http://127.0.0.1:4321/" },
+    ]);
+    assert.strictEqual(empty.states, 0);
+  },
+);
+
+t(
+  "bombadil_check.main reports an exit code it did not expect, and a run that timed out",
+  async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-m-"));
+    const broke = await bombadil.main(
+      bombadilOpts(dir, {
+        run: async () => ({
+          code: 1,
+          output: "chrome is not here",
+          timedOut: false,
+        }),
+      }),
+    );
+    assert.strictEqual(broke.status, "error");
+    assert.match(String(broke.reason), /bombadil exited 1/);
+    assert.match(String(broke.output), /chrome is not here/);
+    const stuck = await bombadil.main(
+      bombadilOpts(dir, {
+        run: async () => ({ code: null, output: "", timedOut: true }),
+      }),
+    );
+    assert.strictEqual(stuck.status, "error");
+    assert.match(String(stuck.reason), /did not finish within 180s/);
+  },
+);
+
+t("bombadil_check.main fails a run that explored nothing", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-m-"));
+  const nothing = await bombadil.main(bombadilOpts(dir));
+  assert.strictEqual(nothing.status, "error");
+  assert.match(
+    String(nothing.reason),
+    /reached 0 states with 0 kinds of action/,
+  );
+  const still = await bombadil.main(
+    bombadilOpts(dir, {
+      readTrace: () =>
+        traceJson([traceState(0, null, "http://127.0.0.1:4321/")]),
+    }),
+  );
+  assert.strictEqual(still.status, "error");
+  assert.match(String(still.reason), /reached 1 states with 0 kinds of action/);
+});
+
+t(
+  "bombadil_check.readTrace reads the trace bombadil wrote, and answers nothing when it cannot",
+  () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-t-"));
+    const reads = fakeBinary(
+      dir,
+      "reads",
+      '#!/bin/sh\nprintf "%s\\n" \'{"index":0}\'\n',
+    );
+    assert.strictEqual(bombadil.readTrace(dir, reads), '{"index":0}\n');
+    const silent = fakeBinary(dir, "silent", "#!/bin/sh\nexit 0\n");
+    assert.strictEqual(bombadil.readTrace(dir, silent), "");
+    const refuses = fakeBinary(dir, "refuses", "#!/bin/sh\nexit 3\n");
+    assert.strictEqual(bombadil.readTrace(dir, refuses), "");
+  },
+);
+
+t("bombadil_check.report prints what it found and sets the code", () => {
+  const old = console.log;
+  /** @type {string[]} */
+  const lines = [];
+  console.log = (/** @type {string} */ line) => lines.push(line);
+  try {
+    assert.strictEqual(
+      bombadil.report({ status: "skip", reason: "no site/ directory" }),
+      0,
+    );
+    assert.match(lines.join("\n"), /skipped: no site\/ directory/);
+    lines.length = 0;
+    assert.strictEqual(bombadil.report({ status: "pass" }), 0);
+    assert.match(lines.join("\n"), /0 states, 0 locations, , in 0s/);
+    lines.length = 0;
+    assert.strictEqual(
+      bombadil.report({
+        status: "pass",
+        states: 3,
+        actions: [["Click", 2]],
+        locations: ["u"],
+        seconds: 60,
+      }),
+      0,
+    );
+    assert.match(lines.join("\n"), /3 states, 1 location, 2 Click, in 60s/);
+    lines.length = 0;
+    assert.strictEqual(
+      bombadil.report({ status: "error", reason: "bombadil exited 1" }),
+      1,
+    );
+    assert.strictEqual(lines.join("\n"), "bombadil check: bombadil exited 1");
+    lines.length = 0;
+    assert.strictEqual(
+      bombadil.report({
+        status: "error",
+        reason: "bombadil exited 1",
+        output: "boom\n",
+      }),
+      1,
+    );
+    assert.match(lines.join("\n"), /bombadil exited 1\nboom/);
+    lines.length = 0;
+    assert.strictEqual(
+      bombadil.report({
+        status: "violation",
+        violations: [
+          { property: "noUncaughtExceptions", url: "http://127.0.0.1:4321/" },
+          { property: "noConsoleErrors", url: "" },
+        ],
+        url: "http://127.0.0.1:4321/",
+        states: 2,
+        output: "noUncaughtExceptions was violated\n",
+      }),
+      1,
+    );
+    const printed = lines.join("\n");
+    assert.match(printed, /http:\/\/127\.0\.0\.1:4321\/: noUncaughtExceptions/);
+    assert.match(printed, /http:\/\/127\.0\.0\.1:4321\/: noConsoleErrors/);
+    assert.match(
+      printed,
+      /replay it: \.tools\/bin\/bombadil browser test 'http:\/\/127\.0\.0\.1:4321\/' --headless --no-sandbox --reproduce \.tools\/bombadil\/trace\.bin/,
+    );
+    assert.match(printed, /--serve --port 4321/);
+    assert.match(
+      printed,
+      /--- bombadil said ---\nnoUncaughtExceptions was violated/,
+    );
+    assert.match(printed, /2 violations in 2 states/);
+    lines.length = 0;
+    assert.strictEqual(
+      bombadil.report({
+        status: "violation",
+        violations: [{ property: "noConsoleErrors", url: "" }],
+        url: "http://127.0.0.1:1/",
+      }),
+      1,
+    );
+    assert.match(lines.join("\n"), /1 violation in 0 states/);
+    lines.length = 0;
+    assert.strictEqual(
+      bombadil.report({
+        status: "violation",
+        violations: [
+          { property: "noConsoleErrors", url: "http://127.0.0.1:1/" },
+        ],
+        url: "http://127.0.0.1:1/",
+        states: 1,
+      }),
+      1,
+    );
+    assert.match(lines.join("\n"), /1 violation in 1 state/);
+    lines.length = 0;
+    assert.strictEqual(bombadil.report({ status: "violation" }), 1);
+    assert.match(
+      lines.join("\n"),
+      /replay it: .* browser test 'http:\/\/127\.0\.0\.1\/' --headless/,
+    );
+    assert.match(lines.join("\n"), /0 violations in 0 states/);
+  } finally {
+    console.log = old;
+  }
+});
+
+t(
+  "bombadil_check.serveOnly prints where the site is served, for a replay",
+  async () => {
+    const old = console.log;
+    /** @type {string[]} */
+    const lines = [];
+    console.log = (/** @type {string} */ line) => lines.push(line);
+    /** @type {string[]} */
+    const asked = [];
+    try {
+      const code = await bombadil.serveOnly(
+        ["--serve", "--port", "4321"],
+        "/repo",
+        async (
+          /** @type {string} */ base,
+          /** @type {{port?: number}|undefined} */ o,
+        ) => {
+          asked.push(base + " " + (o && o.port));
+          return { url: "http://127.0.0.1:4321/", close: async () => {} };
+        },
+      );
+      assert.strictEqual(code, 0);
+      assert.deepStrictEqual(asked, ["/repo/_site 4321"]);
+      assert.match(
+        lines.join("\n"),
+        /serving _site at http:\/\/127\.0\.0\.1:4321\//,
+      );
+    } finally {
+      console.log = old;
+    }
+  },
+);
+
+t(
+  "bombadil_check.entry serves when asked, and reports a run otherwise",
+  async () => {
+    const old = console.log;
+    console.log = () => {};
+    try {
+      const served = await bombadil.entry(["--serve"], {
+        root: "/repo",
+        seconds: 60,
+        build: () => {},
+        serve: async () => ({
+          url: "http://127.0.0.1:4321/",
+          close: async () => {},
+        }),
+        run: async () => ({ code: 0, output: "", timedOut: false }),
+        readTrace: () => "",
+      });
+      assert.strictEqual(served, 0);
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-e-"));
+      const opts = bombadilOpts(dir);
+      fs.rmSync(path.join(dir, "site"), { recursive: true });
+      assert.strictEqual(await bombadil.entry([], opts), 0);
+    } finally {
+      console.log = old;
+    }
+  },
+);
 
 // --- tools/check_common.js: the walk every file-reading check shares ---
 t(

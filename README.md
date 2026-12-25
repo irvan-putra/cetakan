@@ -222,6 +222,7 @@ To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml
 | Python tests  | `npm run pytest`      | pytest under coverage.py, branch coverage, fails below 100%                                                                                                                                                                                                                                  |
 | Page titles   | `npm run titles`      | `tools/check_titles.py`, the demo Python script: every page needs a `<title>`                                                                                                                                                                                                                |
 | Accessibility | `npm run a11y`        | axe-core in headless Chrome over every built page in `_site/`: a label that is present but clipped, a control with no accessible name and a colour that fails contrast all fail the run. Layout is the reason it needs a browser                                                             |
+| Bombadil      | `npm run bombadil`    | Bombadil drives `_site/` in headless Chrome for a minute, taking random actions, and fails on an uncaught exception, an unhandled rejection, a console error or a 4xx. It describes no page: it checks that nothing throws under actions nobody wrote                                        |
 | Links         | `npm run links`       | lychee on pages and Markdown, local paths and fragments included, no external host contacted, and the step fails if it checked none                                                                                                                                                          |
 | Web links     | `npm run links:web`   | lychee with external URLs too. Manual only: it contacts third-party hosts                                                                                                                                                                                                                    |
 | Secrets       | `npm run secrets`     | gitleaks with its default rules over the whole git history. Any hit fails the build                                                                                                                                                                                                          |
@@ -231,7 +232,7 @@ To drop the container and the job: delete `server/`, `Dockerfile`, `compose.yaml
 `tools/have_files.sh` first, which fails when the list is empty: a glob that stops matching
 is an error, never a step that passes without checking anything, and the link check fails
 the same way when it verified no link. It fetches what it needs
-itself: gitleaks and lychee are pinned to a version and checked against their
+itself: gitleaks, lychee and bombadil are pinned to a version and checked against their
 sha256, and the pinned pytest and coverage go into a virtualenv, all inside
 `.tools/` (gitignored). Everything else comes from mise: see "The toolchain".
 The first run takes a couple of minutes because of the downloads; after that it skips what
@@ -251,6 +252,33 @@ clone has something to check on its first run. The external check still exists a
 automatically, so a project that copies this template does not contact other people's
 hosts on every push. Run it by hand when you change a citation, or from the Code checks
 workflow with the `web_links` box ticked.
+
+### The bombadil run
+
+Bombadil is property-based testing for a web UI: it drives the page with random actions and
+checks properties that hold for any page, rather than a script of particular cases. The defaults
+are the whole specification here: no uncaught exception, no unhandled promise rejection, nothing
+logged as an error, and no 4xx or 5xx response.
+
+The check exists because of what those four properties catch that nothing else in this table
+does. On the site this template was extracted from, bombadil found three pages in 35 seconds
+whose script block threw on load: html-validate parsed them, their links resolved, axe passed,
+and the block sat after the content, so no reader saw it either.
+
+- It drives `_site/`, served from this machine on `127.0.0.1`, and never a deployed URL: a check
+  that contacts a real site is an external-site check, and those are manual here.
+- The run is time-boxed at sixty seconds, and the check stops waiting a hundred and twenty
+  seconds after that, so a wedged browser cannot hold a job open. `npm run bombadil --
+--seconds 20` is a shorter run.
+- A repository with no `site/` directory prints that it has no page to drive and skips. The line
+  is printed rather than the step passing quietly: a check that did not run must never look like
+  a check that passed.
+- A green run prints what it explored: the states it reached, each kind of action and how many
+  times it took it, and the locations it visited. A run that drove nothing fails rather than
+  passing, the same rule `tools/have_files.sh` applies to an empty file list.
+- A violation keeps its trace at `.tools/bombadil/trace.bin` and prints the command that replays
+  it, with the one-line command that serves `_site/` on the same port for the replay. The CI job
+  uploads the trace as an artifact when the step fails.
 
 ### The commit hook
 

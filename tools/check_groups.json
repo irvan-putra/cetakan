@@ -17,7 +17,8 @@
       "titles",
       "links",
       "build",
-      "a11y"
+      "a11y",
+      "bombadil"
     ],
     "python": ["python", "pytest"],
     "yaml": ["yaml"],

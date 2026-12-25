@@ -13,7 +13,7 @@ README has the detail and the table of every check. The demo runs at
 
 - The static site: `site/`, built into `_site/` by `tools/build_site.js`, with this README rendered into the page at build time.
 - The Pages deploy: `.github/workflows/pages.yml` publishes `_site/` after `npm run check` passes, and reports that Pages is off instead of failing when it is.
-- One command for every check: `npm run check` runs lint, format, duplication, mutation, HTML, CSS, Markdown, YAML with actionlint, types, coverage, page titles, accessibility, ruff and pyright, pytest, local links, the secret scan and the build.
+- One command for every check: `npm run check` runs lint, format, duplication, mutation, HTML, CSS, Markdown, YAML with actionlint, types, coverage, page titles, accessibility, bombadil, ruff and pyright, pytest, local links, the secret scan and the build.
 - The pre-commit hook: gitleaks on the staged changes, then prettier, eslint and markdownlint on the files in the commit, installed by `npm install`.
 - The recorded identity: `MAINTAINERS` and `CONTRIBUTORS` at the root, the guard files that read them, and the workflow that records a newcomer from the pull request that brings them.
 - The container: `server/`, `Dockerfile` and `compose.yaml`, built, started and asked `/health` by `.github/workflows/image.yml`.
@@ -31,6 +31,7 @@ README has the detail and the table of every check. The demo runs at
 - The Lighthouse report: a weekly and on-demand run against the published page, one entry per run in `lighthouse/history.json` on the machine-owned `lighthouse-history` branch, and a run that reports rather than fails.
 - The duplication and mutation checks: jscpd fails on any clone of 70 tokens across `site/`, `tools/` and `server/`, and `tools/mutation_check.js` plants one fault at a time in a checker, runs the tests that should notice, and puts the source back in a `finally`. Both are in the js group, so `npm run check` and CI read the same list.
 - The accessibility check: axe-core in headless Chrome over every page as it ships from `_site/`, so what it measures is the built page, README included. The demo page starts at zero violations, which cost it one `<main>`: every page of it was outside a landmark.
+- The bombadil run: property-based testing of the built site, sixty seconds of random actions in headless Chrome against `_site/` served from the machine, failing on an uncaught exception, an unhandled promise rejection, a console error or a 4xx or 5xx. It found three broken pages on the Kaji site in 35 seconds, and the pages it finds here are the class of failure the other checks cannot see. A violation keeps its trace and prints the command that replays it; a green run prints what it explored, so a run that drove nothing fails rather than passing. A repository with no `site/` says so and skips.
 - The type check per page: one TypeScript program per page holding only the scripts it loads, one for scripts no page loads, a node shim for the files that also run under node, and errors printed with the page they came from.
 - One pinned toolchain: `mise.toml` and `mise.lock` pin node, python and the check tools, the check list is mise tasks in the same order, CI installs through `mise install --locked`, `npm run check` is the same run as an alias, and the versions printed locally and in CI match.
 

@@ -137,8 +137,15 @@ jobs:
         with:
           path: .tools/bin
           key: binaries-${{ runner.os }}-${{ hashFiles('tools/bootstrap.js') }}
-      - name: HTML, CSS, Markdown, titles, links, build
+      - name: HTML, CSS, Markdown, titles, links, build, accessibility, bombadil
         run: mise run web
+      - name: Keep the bombadil trace when a property was violated
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bombadil-trace
+          path: .tools/bombadil/
+          if-no-files-found: ignore
 
   python:
     name: Python
