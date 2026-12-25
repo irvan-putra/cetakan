@@ -5,7 +5,7 @@ with the checks the other repos here run, already wired up, and a demo page that
 to GitHub Pages. Make a new repo from it and the checks run from the first push. The demo
 as it ships: [vanipy.com/cetakan](https://vanipy.com/cetakan/)
 
-The roadmap is [ROADMAP.md](ROADMAP.md): one line per item, each pointing at its issue.
+The roadmap is [ROADMAP.md](https://github.com/irvan-putra/cetakan/blob/main/ROADMAP.md): one line per item, each pointing at its issue.
 
 ## Use it
 
@@ -22,9 +22,9 @@ The roadmap is [ROADMAP.md](ROADMAP.md): one line per item, each pointing at its
    was sent, what it is and where the repo uses it. The rules, and how a link is matched against
    the repo, are in that file, and `tools/check_sources.js` enforces them in `npm run check`.
 6. If the repo will ship a real Android app, read
-   [android/APP-CONVENTIONS.md](android/APP-CONVENTIONS.md) before the first release. One repo
+   [android/APP-CONVENTIONS.md](https://github.com/irvan-putra/cetakan/blob/main/android/APP-CONVENTIONS.md) before the first release. One repo
    holds both the site and the app, and that file has the identity, signing, release and gate
-   rules; [android/PAIRED-FEED.md](android/PAIRED-FEED.md) is a payload only the app can read.
+   rules; [android/PAIRED-FEED.md](https://github.com/irvan-putra/cetakan/blob/main/android/PAIRED-FEED.md) is a payload only the app can read.
 7. Check `LICENSE` (MIT, copyright Irvan Putra) and change it if the new repo is not his.
 8. Install mise (`curl https://mise.run | sh`), then `mise install --locked`, then `npm install`, then `npm run check`.
 9. Commit as `irvan-putra`, at the address `MAINTAINERS` names, and push with `ci/push.sh`: run
@@ -101,7 +101,7 @@ repository has none. `CONTRIBUTORS` is never replaced by that tool: every reposi
 people is its own. The pre-commit hook refuses a commit that would carry an address neither list
 names, before the commit object exists.
 
-The Android projects under `android/` carry notes on building without a preinstalled SDK: see [android/TOOLCHAIN.md](android/TOOLCHAIN.md).
+The Android projects under `android/` carry notes on building without a preinstalled SDK: see [android/TOOLCHAIN.md](https://github.com/irvan-putra/cetakan/blob/main/android/TOOLCHAIN.md).
 
 ## The demo page
 
@@ -320,7 +320,7 @@ test goes red.
 ### How a report ends
 
 A report that says only what passed leaves the reader to guess the rest. Every report here ends
-with what was not verified, and [REPORTS.md](REPORTS.md) has the rule and a worked example.
+with what was not verified, and [REPORTS.md](https://github.com/irvan-putra/cetakan/blob/main/REPORTS.md) has the rule and a worked example.
 
 One failure is turned into an answer on purpose rather than raised: `site/app.js` asks the
 server example for `/health`, and a server that is not running comes back as "nothing answered"
@@ -492,10 +492,10 @@ keeps the app and the site in one repository, the way
 [tindak](https://github.com/irvan-putra/tindak) does: the Gradle project at the root, the site in
 `pages-base/`, the publisher in `tools/`. A Pages repo holds an APK as easily as any other repo,
 because Pages publishes a folder and a release attaches a file, so do not split the app out.
-[android/APP-CONVENTIONS.md](android/APP-CONVENTIONS.md) has the whole shape: identity, the
+[android/APP-CONVENTIONS.md](https://github.com/irvan-putra/cetakan/blob/main/android/APP-CONVENTIONS.md) has the whole shape: identity, the
 version badge on the icon, minimum Android 8, signing, the release workflow and its two gates.
 A payload only the paired app can read is
-[android/PAIRED-FEED.md](android/PAIRED-FEED.md).
+[android/PAIRED-FEED.md](https://github.com/irvan-putra/cetakan/blob/main/android/PAIRED-FEED.md).
 
 `android/` holds three small demo apps, each a real project that builds a debug APK:
 
