@@ -5,6 +5,10 @@ with the checks the other repos here run, already wired up, and a demo page that
 to GitHub Pages. Make a new repo from it and the checks run from the first push. The demo
 as it ships: [vanipy.com/cetakan](https://vanipy.com/cetakan/)
 
+Why mise, hk and axe-core are the tools in that check set, and what
+each one costs, is on
+[Our five check tools](https://vanipy.com/kaji/check-tools/).
+
 The roadmap is [ROADMAP.md](https://github.com/irvan-putra/cetakan/blob/main/ROADMAP.md): one line per item, each pointing at its issue.
 
 ## Use it
