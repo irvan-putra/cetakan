@@ -534,10 +534,13 @@ async function entry(argv, o) {
   );
 }
 
-/* c8 ignore start */
 // The command line itself: covered by running the check (`npm run bombadil`), and by the unit
-// test that runs `--serve` against a fixture site.
-if (require.main === module)
+// test that spawns it with `--serve` against the built site.
+if (require.main === module) {
+  // A person replays a trace against `--serve` and stops it with ctrl-c, so the stop is a clean
+  // exit rather than a signal that leaves nothing behind.
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.on(signal, () => process.exit(0));
   entry(process.argv.slice(2), {
     root: ROOT,
     seconds: DEFAULT_SECONDS,
@@ -549,7 +552,7 @@ if (require.main === module)
   }).then((code) => {
     process.exitCode = code;
   });
-/* c8 ignore stop */
+}
 
 module.exports = {
   BASE,

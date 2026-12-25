@@ -76,7 +76,7 @@ function pagesUnder(root) {
 
 /**
  * Run the check. The audit is passed in, so a test can hand it a fixture instead of a browser.
- * @param {{root?: string, pages?: string[], audit?: (pages: string[]) => Promise<Audit[]>, chrome?: string}} o
+ * @param {{root?: string, pages?: string[], audit?: (pages: string[]) => Promise<Audit[]>, chrome?: string, browser?: {auditAll: Function}}} o
  * @returns {Promise<Result>}
  */
 async function main(o) {
@@ -88,13 +88,30 @@ async function main(o) {
       findings: [],
       error: "the accessibility check found no page",
     };
-  // The default audit is the browser itself, which a unit test cannot supply; the tests hand in a
-  // fake one instead, and `npm run a11y` runs this path for real.
-  /* c8 ignore next 3 */
+  // The default audit is the browser itself. A test hands in either a fake audit or a fake
+  // browser module, so this line runs in the suite as well as in `npm run a11y`.
   const audit =
     o.audit ||
-    ((x) => browser.auditAll({ root, pages: x, base: BASE, chrome: o.chrome }));
-  const results = await audit(pages);
+    ((x) =>
+      (o.browser || browser).auditAll({
+        root,
+        pages: x,
+        base: BASE,
+        chrome: o.chrome,
+      }));
+  /** @type {Audit[]} */
+  let results;
+  try {
+    results = await audit(pages);
+  } catch (e) {
+    // A browser that cannot be driven is a finding about the check, not a crash: the run says
+    // what happened and fails.
+    return {
+      pages: pages.length,
+      findings: [],
+      error: /** @type {Error} */ (e).message,
+    };
+  }
   /** @type {Finding[]} */
   const findings = [];
   /** @type {string[]} */
@@ -161,8 +178,8 @@ function entry(argv, o) {
   return cli(Object.assign(only ? { pages: only } : {}, o));
 }
 
-// Covered by running the check itself (`npm run a11y`); a test would need a browser.
-/* c8 ignore next */
+// The command line: run by `npm run a11y`, and by the unit test that spawns it with a browser
+// that cannot be driven, so the wiring is covered rather than excused.
 if (require.main === module) entry(process.argv);
 
 module.exports = { main, report, cli, entry, pagesUnder, build, BASE };

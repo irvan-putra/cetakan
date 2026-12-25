@@ -16,6 +16,8 @@ const AXE = path.join(
 );
 const CHROME = process.env.CHROME_PATH || "/usr/bin/google-chrome";
 const PROFILE = "cetakan-a11y-";
+// How long the browser has to say where its DevTools endpoint is before the check gives up.
+const STARTUP_SECONDS = 30;
 
 /**
  * One rule the page breaks, in the shape axe reports it.
@@ -116,20 +118,18 @@ function pageCdp(send, sessionId, navigate) {
   };
 }
 
-/* c8 ignore start */
-// The driver: one browser for every page, launched, attached, navigated and killed. Every line
-// here needs a browser, which a unit test on a machine without one cannot supply, so the coverage
-// gate does not hold this function. What can be reasoned about without a browser lives above it.
 /**
  * One browser for every page: launch it, attach a tab per page, run axe, close it. Answers with a
  * list of `{file, violations}` and one `error` per page that could not be read.
- * @param {{root: string, pages: string[], base?: string, chrome?: string, axe?: (cdp: Cdp, axeSource: string) => Promise<Violation[]>, rm?: Function}} o
+ * @param {{root: string, pages: string[], base?: string, chrome?: string, axe?: (cdp: Cdp, axeSource: string) => Promise<Violation[]>, rm?: Function, spawn?: Function, WebSocket?: Function, startupSeconds?: number}} o
  * @returns {Promise<Audit[]>}
  */
 async function auditAll(o) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), PROFILE));
   const base = o.base || "site";
-  const child = spawn(
+  // The two things a unit test cannot have are handed in: the launch and the socket. With fakes
+  // for those, every line of the driver runs in the suite, so the coverage gate holds it.
+  const child = (o.spawn || spawn)(
     o.chrome || CHROME,
     [
       "--headless=new",
@@ -143,13 +143,41 @@ async function auditAll(o) {
   );
   let buffer = "";
   const url = await new Promise((resolve, reject) => {
-    child.on("error", reject);
+    // A browser that never prints its address would otherwise leave this waiting forever, and
+    // the process would exit quietly with nothing said: a check that did nothing must fail.
+    let settled = false;
+    const done = (/** @type {Function} */ fn) => (/** @type {any} */ value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      fn(value);
+    };
+    const wait =
+      o.startupSeconds === undefined ? STARTUP_SECONDS : o.startupSeconds;
+    const timer = setTimeout(() => {
+      child.kill();
+      done(reject)(
+        new Error(
+          "the browser printed no DevTools address within " + wait + "s",
+        ),
+      );
+    }, wait * 1000);
+    // A browser that dies before printing its address fails at once, rather than waiting out
+    // the clock: a process that exited will never say anything more.
+    child.on("exit", () =>
+      done(reject)(
+        new Error(
+          "the browser exited without saying where its DevTools endpoint is",
+        ),
+      ),
+    );
+    child.on("error", done(reject));
     child.stderr.on("data", (d) => {
       buffer += d.toString();
-      devtoolsUrl(buffer, resolve);
+      devtoolsUrl(buffer, done(resolve));
     });
   });
-  const sock = new WebSocket(url);
+  const sock = new (o.WebSocket || WebSocket)(url);
   /** @type {Map<number, (msg: Object) => void>} */
   const pending = new Map();
   /** @type {(() => void) | null} */
@@ -180,9 +208,16 @@ async function auditAll(o) {
       pending.set(i, resolve);
       sock.send(JSON.stringify({ id: i, method, params, sessionId }));
     });
-  await new Promise((resolve) =>
-    sock.addEventListener("open", () => resolve(undefined)),
-  );
+  await new Promise((resolve, reject) => {
+    sock.addEventListener("open", () => resolve(undefined));
+    // A socket that never opens would leave the driver waiting on nothing, and the process
+    // would exit quietly: a check that did nothing must fail, and say what happened.
+    sock.addEventListener("error", () =>
+      reject(
+        new Error("the browser's DevTools endpoint refused the connection"),
+      ),
+    );
+  });
   const axeSource = fs.readFileSync(AXE, "utf8");
   /** @type {Audit[]} */
   const results = [];
@@ -225,8 +260,6 @@ async function auditAll(o) {
   }
   return results;
 }
-/* c8 ignore stop */
-
 module.exports = {
   auditAll,
   auditOne,
