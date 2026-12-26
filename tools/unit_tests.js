@@ -2928,18 +2928,7 @@ t("a11y_browser.auditAll gives up on a browser that says nothing", async () => {
       root: "/repo",
       pages: ["index.html"],
       spawn: () => child,
-      WebSocket: function () {
-        /** @type {any} */
-        const socket = {
-          addEventListener(/** @type {string} */ name, /** @type {any} */ fn) {
-            socket.name = name;
-            void fn;
-          },
-        };
-        return socket;
-      },
       startupSeconds: 0.05,
-      rm: () => {},
     }),
     /printed no DevTools address within 0.05s/,
   );
@@ -2957,17 +2946,6 @@ t("a11y_browser.auditAll fails at once when the browser dies", async () => {
       root: "/repo",
       pages: ["index.html"],
       spawn: () => child,
-      WebSocket: function () {
-        /** @type {any} */
-        const socket = {
-          addEventListener(/** @type {string} */ name, /** @type {any} */ fn) {
-            socket.name = name;
-            void fn;
-          },
-        };
-        return socket;
-      },
-      rm: () => {},
     }),
     /exited without saying where its DevTools endpoint is/,
   );
@@ -3011,12 +2989,6 @@ t("bombadil_check.main fails a build that produced nothing", async () => {
     root: dir,
     seconds: 1,
     build: () => {},
-    serve: async () => ({
-      url: "http://127.0.0.1:4321/",
-      close: async () => {},
-    }),
-    run: async () => ({ code: 0, output: "", timedOut: false }),
-    readTrace: () => "",
   });
   assert.strictEqual(r.status, "error");
   assert.match(String(r.reason), /the build produced nothing in _site\//);
