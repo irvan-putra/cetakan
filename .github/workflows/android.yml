@@ -53,7 +53,8 @@ jobs:
         run: |
           xml=android/java/app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
           test -f "$xml" || { echo "no jacoco report was produced, so nothing was recorded"; exit 0; }
-          sh ci/record-coverage.sh python3 tools/coverage_point.py --jacoco "$xml" --run-id "${GITHUB_RUN_ID}-java"
+          mkdir -p coverage-point
+          python3 tools/coverage_point.py --jacoco "$xml" --run-id "${GITHUB_RUN_ID}-java" --history coverage-point/point.json
       # Log output, not a gate: the checks are the step above, and `|| true` keeps a
       # missing report file from turning this into a second, confusing failure.
       - name: Log the reports when something fails (log output, not a gate)
@@ -94,7 +95,8 @@ jobs:
         run: |
           xml=android/kotlin/app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
           test -f "$xml" || { echo "no jacoco report was produced, so nothing was recorded"; exit 0; }
-          sh ci/record-coverage.sh python3 tools/coverage_point.py --jacoco "$xml" --run-id "${GITHUB_RUN_ID}-kotlin"
+          mkdir -p coverage-point
+          python3 tools/coverage_point.py --jacoco "$xml" --run-id "${GITHUB_RUN_ID}-kotlin" --history coverage-point/point.json
       # Log output, not a gate: same as the Java job above.
       - name: Log the reports when something fails (log output, not a gate)
         if: failure()
@@ -144,3 +146,11 @@ jobs:
         with:
           name: cetakan-flutter-debug-apk
           path: android/flutter/build/app/outputs/flutter-apk/app-debug.apk
+      - name: Upload this run's point for the recorder
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-point
+          path: coverage-point/point.json
+          if-no-files-found: ignore
+          retention-days: 7

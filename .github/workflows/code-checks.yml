@@ -189,9 +189,11 @@ jobs:
             || { echo "coverage could not write its json, so nothing was recorded"; exit 0; }
           test -f coverage.json || { echo "no coverage json found, so nothing was recorded"; exit 0; }
           # The JavaScript half of this repository records into the same file, so a plain push here
-          # can lose. ci/record-coverage.sh retries by moving onto the remote's head, and fails this
+          mkdir -p coverage-point
+          # can lose. ci/record-coverage.sh retries by moving onto the remote's head, and fails this --history coverage-point/point.json
           # step when the point never lands.
-          sh ci/record-coverage.sh sh tools/run.sh python3 ci/coverage_point.py \
+          mkdir -p coverage-point
+          sh tools/run.sh python3 ci/coverage_point.py \ --history coverage-point/point.json
             --coverage-json coverage.json --run-id "${GITHUB_RUN_ID}-python"
 
   yaml:
@@ -278,9 +280,11 @@ jobs:
           npx c8 report --reporter=json-summary
           test -f coverage/coverage-summary.json || { echo "no istanbul summary found, so nothing was recorded"; exit 0; }
           # The Python job records into the same file, so a plain push here can lose.
-          # ci/record-coverage.sh retries by moving onto the remote's head, and fails this step
+          mkdir -p coverage-point
+          # ci/record-coverage.sh retries by moving onto the remote's head, and fails this step --history coverage-point/point.json
           # when the point never lands.
-          sh ci/record-coverage.sh python3 tools/coverage_point.py \
+          mkdir -p coverage-point
+          python3 tools/coverage_point.py \ --history coverage-point/point.json
             --istanbul coverage/coverage-summary.json --run-id "${GITHUB_RUN_ID}-js"
 
   checks:
@@ -317,3 +321,11 @@ jobs:
         run: |
           npm ci
           mise run links:web
+      - name: Upload this run's point for the recorder
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-point
+          path: coverage-point/point.json
+          if-no-files-found: ignore
+          retention-days: 7
