@@ -14,6 +14,20 @@
    "lines": 100.0,
    "lines_covered": 1,
    "lines_total": 1
+  },
+  {
+   "run_id": "51979081529-java",
+   "run_at": "2026-12-26T17:13:57Z",
+   "statements": 100.0,
+   "statements_covered": 2,
+   "statements_total": 2,
+   "branches": null,
+   "functions": 100.0,
+   "functions_covered": 1,
+   "functions_total": 1,
+   "lines": 100.0,
+   "lines_covered": 1,
+   "lines_total": 1
   }
  ]
 }
