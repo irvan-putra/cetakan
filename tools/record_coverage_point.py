@@ -25,11 +25,12 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from typing import Any
 
 HISTORY = "coverage-history.json"
 
 
-def api(method, url, token, body=None):
+def api(method: str, url: str, token: str, body: dict[str, Any] | None = None) -> Any:
     data = json.dumps(body).encode("utf-8") if body is not None else None
     req = urllib.request.Request(url, data=data, method=method)
     req.add_header("Authorization", "Bearer " + token)
@@ -50,7 +51,7 @@ def api(method, url, token, body=None):
         ) from None
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="write this run's coverage point through the API"
     )
@@ -80,11 +81,11 @@ def main(argv=None):
         return 0
     try:
         with open(args.point, encoding="utf-8") as f:
-            incoming = json.load(f)
+            incoming: dict[str, Any] = json.load(f)
     except (OSError, ValueError) as e:
         print(f"record_coverage_point: cannot read {args.point}: {e}", file=sys.stderr)
         return 1
-    points = incoming.get("points") or []
+    points: list[dict[str, Any]] = incoming.get("points") or []
     if not points:
         print(
             f"record_coverage_point: {args.point} carries no point, so nothing is recorded",
@@ -98,6 +99,8 @@ def main(argv=None):
         branch = info.get("default_branch") or "main"
 
     url = f"{api_url}/repos/{repo}/contents/{args.history}?ref={branch}"
+    doc: dict[str, Any]
+    sha: Any
     try:
         current = api("GET", url, token)
         content = base64.b64decode(current["content"]).decode("utf-8")
@@ -108,17 +111,18 @@ def main(argv=None):
             raise
         doc, sha = {"started": points[0].get("run_at", "")[:10], "points": []}, None
 
-    have = {p.get("run_id") for p in doc.get("points", [])}
+    recorded: list[dict[str, Any]] = doc.get("points", [])
+    have = {p.get("run_id") for p in recorded}
     added = [p for p in points if p.get("run_id") not in have]
     if not added:
         print(
             f"record_coverage_point: run {points[0].get('run_id')} is already recorded"
         )
         return 0
-    doc.setdefault("points", []).extend(added)
-    doc["points"].sort(key=lambda p: (p.get("run_at") or "", p.get("run_id") or ""))
+    recorded.extend(added)
+    recorded.sort(key=lambda p: (p.get("run_at") or "", p.get("run_id") or ""))
 
-    body = {
+    body: dict[str, Any] = {
         "message": "chore: record this run's coverage",
         "content": base64.b64encode(
             (json.dumps(doc, indent=1) + "\n").encode("utf-8")
