@@ -14,7 +14,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  # write: the coverage record step commits one point per run to coverage-history.json
+  contents: write
 
 jobs:
   java:
@@ -37,8 +38,22 @@ jobs:
         run: gradle -p android/java testDebugUnitTest lintDebug assembleDebug
       # The gate: 100% of lines and branches of the classes a copy keeps, no exclusions inside
       # that set. The demo Activity is not counted, and APP-CONVENTIONS.md says why.
+      # The report, then the gate, then the record: each runs whatever the tests did, so a red
+      # suite still yields a figure and the page draws the number it actually measured.
+      - name: The JaCoCo report, whatever the tests did
+        if: always()
+        run: gradle -p android/java :app:jacocoTestReport -x testDebugUnitTest
       - name: Coverage gate
-        run: gradle -p android/java :app:jacocoTestCoverageVerification
+        if: always()
+        run: gradle -p android/java :app:jacocoTestCoverageVerification -x testDebugUnitTest
+      - name: Record this run's coverage in the repository
+        # The Gradle half of this repository's coverage: measured here, never written down
+        # until now, which is why cetakan was the one entry with no point on the page.
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          xml=android/java/app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
+          test -f "$xml" || { echo "no jacoco report was produced, so nothing was recorded"; exit 0; }
+          sh ci/record-coverage.sh python3 tools/coverage_point.py --jacoco "$xml" --run-id "${GITHUB_RUN_ID}-java"
       # Log output, not a gate: the checks are the step above, and `|| true` keeps a
       # missing report file from turning this into a second, confusing failure.
       - name: Log the reports when something fails (log output, not a gate)
@@ -64,8 +79,22 @@ jobs:
           gradle-version: "8.7"
       - name: Test, lint and build
         run: gradle -p android/kotlin testDebugUnitTest lintDebug assembleDebug
+      # The report, then the gate, then the record: each runs whatever the tests did, so a red
+      # suite still yields a figure and the page draws the number it actually measured.
+      - name: The JaCoCo report, whatever the tests did
+        if: always()
+        run: gradle -p android/kotlin :app:jacocoTestReport -x testDebugUnitTest
       - name: Coverage gate
-        run: gradle -p android/kotlin :app:jacocoTestCoverageVerification
+        if: always()
+        run: gradle -p android/kotlin :app:jacocoTestCoverageVerification -x testDebugUnitTest
+      - name: Record this run's coverage in the repository
+        # The Gradle half of this repository's coverage: measured here, never written down
+        # until now, which is why cetakan was the one entry with no point on the page.
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          xml=android/kotlin/app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
+          test -f "$xml" || { echo "no jacoco report was produced, so nothing was recorded"; exit 0; }
+          sh ci/record-coverage.sh python3 tools/coverage_point.py --jacoco "$xml" --run-id "${GITHUB_RUN_ID}-kotlin"
       # Log output, not a gate: same as the Java job above.
       - name: Log the reports when something fails (log output, not a gate)
         if: failure()
