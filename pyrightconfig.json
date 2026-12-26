@@ -3,5 +3,6 @@
   "extraPaths": ["tools"],
   "venvPath": ".tools",
   "venv": "venv",
-  "typeCheckingMode": "strict"
+  "typeCheckingMode": "strict",
+  "pythonVersion": "3.12"
 }

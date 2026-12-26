@@ -20,29 +20,45 @@ Run id and time come from GITHUB_RUN_ID and GITHUB_RUN_ATTEMPT when the script
 runs in Actions; outside Actions they come from --run-id and --now, so a local
 run can be recorded honestly instead of pretending to be a workflow.
 """
+
 import argparse
 import datetime
 import json
 import os
 import re
 import sys
+from collections.abc import Mapping, Sequence
+from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DEFAULT = os.path.join(ROOT, "coverage-history.json")
 
+# A percentage or a raw count, per measure, or None when the report has no such
+# measure. Every key is a string, so a reader can walk the mapping.
+Counts = dict[str, float | int | None]
+# One recorded run, and the history file that holds them.
+Point = dict[str, Any]
+History = dict[str, Any]
 
-def parse_jacoco(xml):
+
+def parse_jacoco(xml: str) -> Counts:
     """The report-level counters, as percentages and as the raw counts.
 
     The counts matter: one aggregate line over every repository has to weight a
     large repository above a small one, and that cannot be done from percentages
     (Irvan, app chat 2026-12-26 19:16).
     """
-    out = {}
-    for kind, name in (("INSTRUCTION", "statements"), ("BRANCH", "branches"),
-                       ("METHOD", "functions"), ("LINE", "lines")):
-        found = re.findall(r'<counter type="%s" missed="(\d+)" covered="(\d+)"/>' % kind, xml)
+    out: Counts = {}
+    for kind, name in (
+        ("INSTRUCTION", "statements"),
+        ("BRANCH", "branches"),
+        ("METHOD", "functions"),
+        ("LINE", "lines"),
+    ):
+        found = re.findall(
+            rf'<counter type="{kind}" missed="(\d+)" covered="(\d+)"/>', xml
+        )
         if not found:
             continue
         missed, covered = int(found[-1][0]), int(found[-1][1])
@@ -52,13 +68,17 @@ def parse_jacoco(xml):
     return _with_percentages(out)
 
 
-def parse_lcov(text):
-    def last(key):
-        found = re.findall(r"^%s:(\d+)$" % key, text, re.M)
+def parse_lcov(text: str) -> Counts:
+    def last(key: str) -> int | None:
+        found = re.findall(rf"^{key}:(\d+)$", text, re.M)
         return int(found[-1]) if found else None
-    out = {}
-    for name, hit_key, total_key in (("lines", "LH", "LF"), ("branches", "BRH", "BRF"),
-                                     ("functions", "FNH", "FNF")):
+
+    out: Counts = {}
+    for name, hit_key, total_key in (
+        ("lines", "LH", "LF"),
+        ("branches", "BRH", "BRF"),
+        ("functions", "FNH", "FNF"),
+    ):
         hit, total = last(hit_key), last(total_key)
         if hit is not None and total:
             out[name], out[name + "_total"] = hit, total
@@ -68,50 +88,58 @@ def parse_lcov(text):
     return _with_percentages(out)
 
 
-def parse_istanbul(doc):
-    total = (doc or {}).get("total") or {}
-    out = {}
+def parse_istanbul(doc: Mapping[str, Any] | None) -> Counts:
+    total: Mapping[str, Any] = (doc or {}).get("total") or {}
+    out: Counts = {}
     for name in ("statements", "branches", "functions", "lines"):
-        block = total.get(name) or {}
-        if isinstance(block.get("covered"), int) and isinstance(block.get("total"), int):
-            out[name], out[name + "_total"] = block["covered"], block["total"]
+        block: Mapping[str, Any] = total.get(name) or {}
+        covered, whole = block.get("covered"), block.get("total")
+        if isinstance(covered, int) and isinstance(whole, int):
+            out[name], out[name + "_total"] = covered, whole
     return _with_percentages(out)
 
 
-def _with_percentages(counts):
+def _with_percentages(counts: Mapping[str, float | int | None]) -> Counts:
     """Both the percentages the page shows and the counts the aggregate needs."""
-    out = {}
+    out: Counts = {}
     for name in ("statements", "branches", "functions", "lines"):
         covered, total = counts.get(name), counts.get(name + "_total")
-        out[name] = round(100.0 * covered / total, 2) if covered is not None and total else None
-        if covered is not None and total:
+        out[name] = (
+            round(100.0 * covered / total, 2)
+            if isinstance(covered, int) and isinstance(total, int) and total
+            else None
+        )
+        if isinstance(covered, int) and isinstance(total, int) and total:
             out[name + "_covered"], out[name + "_total"] = covered, total
     return out
 
 
-def load(path):
+def load(path: str) -> History:
     if not os.path.exists(path):
         return {"started": datetime.date.today().isoformat(), "points": []}
     with open(path, encoding="utf-8") as f:
-        doc = json.load(f)
+        doc: History = json.load(f)
     doc.setdefault("points", [])
     doc.setdefault("started", datetime.date.today().isoformat())
     return doc
 
 
-def append(doc, point):
+def append(doc: History, point: Point) -> bool:
     """True when the point was added, False when that run is already recorded."""
+    points: list[Point] = doc["points"]
     key = str(point.get("run_id"))
-    for existing in doc["points"]:
+    for existing in points:
         if str(existing.get("run_id")) == key:
             return False
-    doc["points"].append(point)
-    doc["points"].sort(key=lambda p: p.get("run_at") or "")
+    points.append(point)
+    points.sort(key=lambda p: str(p.get("run_at") or ""))
     return True
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(description="record this run's coverage in this repository")
+def main(argv: Sequence[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(
+        description="record this run's coverage in this repository"
+    )
     ap.add_argument("--jacoco")
     ap.add_argument("--lcov")
     ap.add_argument("--istanbul")
@@ -120,7 +148,7 @@ def main(argv=None):
     ap.add_argument("--now", default=None)
     args = ap.parse_args(argv)
 
-    counts = None
+    counts: Counts | None = None
     if args.jacoco:
         counts = parse_jacoco(open(args.jacoco, encoding="utf-8").read())
     elif args.lcov:
@@ -128,29 +156,40 @@ def main(argv=None):
     elif args.istanbul:
         counts = parse_istanbul(json.load(open(args.istanbul, encoding="utf-8")))
     else:
-        print("coverage_point: name one of --jacoco, --lcov or --istanbul", file=sys.stderr)
+        print(
+            "coverage_point: name one of --jacoco, --lcov or --istanbul",
+            file=sys.stderr,
+        )
         return 2
     if not counts or all(v is None for k, v in counts.items() if "_" not in k):
-        print("coverage_point: no counters found, so nothing was recorded", file=sys.stderr)
+        print(
+            "coverage_point: no counters found, so nothing was recorded",
+            file=sys.stderr,
+        )
         return 1
 
-    run_id = args.run_id
+    run_id: str = args.run_id
     if not run_id:
-        print("coverage_point: no run id (set GITHUB_RUN_ID or --run-id), so a re-run "
-              "could not be told from the first run", file=sys.stderr)
+        print(
+            "coverage_point: no run id (set GITHUB_RUN_ID or --run-id), so a re-run "
+            "could not be told from the first run",
+            file=sys.stderr,
+        )
         return 2
     attempt = os.environ.get("GITHUB_RUN_ATTEMPT")
     if attempt and attempt != "1":
-        run_id = "%s.%s" % (run_id, attempt)
-    now = args.now or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        run_id = f"{run_id}.{attempt}"
+    now: str = args.now or datetime.datetime.now(datetime.UTC).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
 
     doc = load(args.history)
     added = append(doc, dict(run_id=run_id, run_at=now, **counts))
     with open(args.history, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1)
         f.write("\n")
-    print("coverage_point: %s run %s (%s lines)" % ("recorded" if added else "already recorded",
-                                                    run_id, counts.get("lines")))
+    state = "recorded" if added else "already recorded"
+    print(f"coverage_point: {state} run {run_id} ({counts.get('lines')} lines)")
     return 0
 
 
