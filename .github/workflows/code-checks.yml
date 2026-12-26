@@ -102,6 +102,12 @@ jobs:
         run: npm ci
       - name: Lint, fallbacks, format, types, coverage
         run: mise run js
+      # The group runs lint, fallbacks, format, types and coverage in one chain, so a lint failure
+      # upstream meant no coverage data and nothing to record. The coverage runs on its own too,
+      # whatever the chain said.
+      - name: The coverage run, whatever the checks did
+        if: always()
+        run: mise run coverage
       - name: Keep the coverage slice
         uses: actions/upload-artifact@v4
         with:
@@ -168,7 +174,8 @@ jobs:
           key: pip-${{ runner.os }}-${{ hashFiles('mise.toml') }}
       - name: ruff and pyright, with their versions printed
         run: mise run python
-      - name: pytest under coverage
+      - name: pytest under coverage, whatever ruff and pyright said
+        if: always()
         run: mise run pytest
       - name: Record this run's coverage in the repository
         # The python half of this repository's coverage, recorded beside the JavaScript half:
