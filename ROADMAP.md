@@ -40,3 +40,7 @@ README has the detail and the table of every check. The demo runs at
 One item, still open, in the order they should land. Each one is a line here and a
 paragraph in its issue. A bullet rather than a number, so a line leaving this list does not
 renumber the rest and point the wrong number at the wrong issue.
+
+- [#12 Android checks: each demo app's own code under a 100% coverage gate](https://github.com/irvan-putra/cetakan/issues/12)
+- [#13 Coverage: the tests are measured too, so the exclude is gone](https://github.com/irvan-putra/cetakan/issues/13)
+- [#14 Drive the built site with bombadil, and fail a build that produced nothing](https://github.com/irvan-putra/cetakan/issues/14)
