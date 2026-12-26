@@ -358,13 +358,16 @@ t("check_sources.read names a file this repo does not have", () => {
   );
   assert.match(r.missing.join(" "), /a file this repo has: `docs\/gone.md`/);
 });
+/** Every file exists: the `has` these entry tests hand over when the file is not the point. */
+const hasEverything = () => true;
+
 t("check_sources.check reports the same link under two spellings", () => {
   const r = sources.check({
     text: [
-      "- 9 December 2026: <https://example.com/page/> - one. Not used in this repo.",
+      "- 9 December 2026: <https://example.com/page/> - one. Used in `docs/page.md`.",
       "- 10 December 2026: <https://www.example.com/page?x=1> - the same page. Not used in this repo.",
     ].join("\n"),
-    has: () => true,
+    has: hasEverything,
   });
   assert.deepStrictEqual(r.findings, [
     { line: 2, why: "the same link as line 1, written differently" },
@@ -375,9 +378,9 @@ t("check_sources.check reads a line with no link and keeps going", () => {
   const r = sources.check({
     text: [
       "- 9 December 2026: one with no link. Not used in this repo.",
-      "- 9 December 2026: <https://a.test> - one. Not used in this repo.",
+      "- 9 December 2026: <https://a.test> - one. Used in `docs/a.md`.",
     ].join("\n"),
-    has: () => true,
+    has: hasEverything,
   });
   assert.strictEqual(r.count, 2);
   assert.match(r.findings[0].why, /a link/);
@@ -402,7 +405,7 @@ t(
 t("check_sources.check refuses a file with no entries", () => {
   const r = sources.check({
     text: "# Links\n\nnothing yet\n",
-    has: () => true,
+    has: hasEverything,
   });
   assert.match(String(r.error), /lists no link/);
   assert.strictEqual(r.count, 0);
@@ -1884,7 +1887,9 @@ function fetchText(url) {
         res.on("data", (c) => chunks.push(c));
         res.on("end", () =>
           resolve({
-            status: res.statusCode || 0,
+            // A response that reaches its end event always has a status line, so this is a
+            // cast rather than a fallback: a `|| 0` here would be a branch no test can reach.
+            status: /** @type {number} */ (res.statusCode),
             type: String(res.headers["content-type"] || ""),
             body: Buffer.concat(chunks).toString("utf8"),
           }),
@@ -2425,20 +2430,12 @@ t(
     const old = console.log;
     console.log = () => {};
     try {
-      const served = await bombadil.entry(["--serve"], {
-        root: "/repo",
-        seconds: 60,
-        build: () => {},
-        serve: async () => ({
-          url: "http://127.0.0.1:4321/",
-          close: async () => {},
-        }),
-        run: async () => ({ code: 0, output: "", timedOut: false }),
-        readTrace: () => "",
-      });
-      assert.strictEqual(served, 0);
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-e-"));
+      // One fixture object for both calls: the serve path runs it and the run path below does
+      // too, so nothing here is a stub no call reaches.
       const opts = bombadilOpts(dir);
+      const served = await bombadil.entry(["--serve"], opts);
+      assert.strictEqual(served, 0);
       fs.rmSync(path.join(dir, "site"), { recursive: true });
       // No site to drive is a failure, not a stated skip: wiring this check into a repository
       // that builds no site is a misconfiguration, and a green would hide it.
@@ -2985,54 +2982,116 @@ t("bombadil_check.main fails a build that produced nothing", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cetakan-empty-"));
   fs.mkdirSync(path.join(dir, "site"), { recursive: true });
   fs.writeFileSync(path.join(dir, "site", "index.html"), "");
-  const r = await bombadil.main({
-    root: dir,
-    seconds: 1,
-    build: () => {},
-  });
+  const r = await bombadil.main(
+    bombadilOpts(dir, { seconds: 1, build: () => {} }),
+  );
   assert.strictEqual(r.status, "error");
   assert.match(String(r.reason), /the build produced nothing in _site\//);
 });
 
+/**
+ * The output of a child once it contains `needle`, or a rejection naming what it did print when
+ * `timeoutMs` passes first.
+ * @param {import("child_process").ChildProcess} child
+ * @param {string} needle
+ * @param {number} timeoutMs
+ * @returns {Promise<string>}
+ */
+function firstLine(child, needle, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let out = "";
+    const timer = setTimeout(() => {
+      child.kill();
+      reject(new Error("the command line printed nothing: " + out));
+    }, timeoutMs);
+    if (child.stdout) {
+      child.stdout.on("data", (/** @type {Buffer} */ d) => {
+        out += String(d);
+        if (out.includes(needle)) {
+          clearTimeout(timer);
+          resolve(out);
+        }
+      });
+    }
+    child.on("error", reject);
+  });
+}
+
 t("bombadil_check's command line serves the built site", async () => {
   const root = path.join(__dirname, "..");
   const site = path.join(root, "_site");
-  const made = !fs.existsSync(site);
-  if (made) {
-    fs.mkdirSync(site, { recursive: true });
-    fs.writeFileSync(path.join(site, "index.html"), "<!doctype html>\n");
-  }
+  // The site is made here rather than borrowed from whatever a previous build left behind, so
+  // this test measures the same thing on a laptop and on a clean runner.
+  fs.rmSync(site, { recursive: true, force: true });
+  fs.mkdirSync(site, { recursive: true });
+  fs.writeFileSync(path.join(site, "index.html"), "<!doctype html>\n");
   try {
     const child = spawn(
       process.execPath,
       [path.join(root, "tools", "bombadil_check.js"), "--serve", "--port", "0"],
       { cwd: root, stdio: ["ignore", "pipe", "pipe"] },
     );
-    const line = await new Promise(
-      (/** @type {(...args: any[]) => void} */ resolve, reject) => {
-        let out = "";
-        const timer = setTimeout(() => {
-          child.kill();
-          reject(new Error("the command line printed nothing: " + out));
-        }, 20000);
-        child.stdout.on("data", (/** @type {Buffer} */ d) => {
-          out += String(d);
-          if (out.includes("serving _site at")) {
-            clearTimeout(timer);
-            resolve(out);
-          }
-        });
-        child.on("error", reject);
-      },
-    );
+    const line = await firstLine(child, "serving _site at", 20000);
     child.kill("SIGINT");
     await new Promise((/** @type {(...args: any[]) => void} */ resolve) =>
       child.on("close", resolve),
     );
     assert.match(String(line), /serving _site at http:\/\/127\.0\.0\.1:\d+\//);
   } finally {
-    if (made) fs.rmSync(site, { recursive: true, force: true });
+    fs.rmSync(site, { recursive: true, force: true });
   }
+});
+
+t("waiting for a line fails when the child prints nothing", async () => {
+  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 5000)"], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  try {
+    await assert.rejects(
+      firstLine(child, "serving _site at", 200),
+      /printed nothing/,
+    );
+  } finally {
+    child.kill("SIGKILL");
+  }
+});
+
+t("waiting for a line fails when the child cannot start", async () => {
+  const child = spawn(path.join(os.tmpdir(), "cetakan-no-such-binary"), [], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  await assert.rejects(firstLine(child, "anything", 2000), /ENOENT/);
+});
+
+t("fetchText reports a response that carries no content type", async () => {
+  // A server of the test's own, because bombadil's always sets one: this is the only way the
+  // empty-type fallback in fetchText runs.
+  const bare = httpServer.createServer(
+    (/** @type {any} */ req, /** @type {any} */ res) => {
+      res.writeHead(200);
+      res.end("x");
+    },
+  );
+  await new Promise((/** @type {(...args: any[]) => void} */ resolve) =>
+    bare.listen(0, "127.0.0.1", resolve),
+  );
+  try {
+    const port = /** @type {any} */ (bare.address()).port;
+    const got = await fetchText("http://127.0.0.1:" + port + "/");
+    assert.strictEqual(got.type, "");
+    assert.strictEqual(got.body, "x");
+  } finally {
+    await new Promise((/** @type {(...args: any[]) => void} */ resolve) =>
+      bare.close(resolve),
+    );
+  }
+});
+
+t("the fake DevTools socket ignores an event nothing listens for", () => {
+  const Socket = fakeDevToolsSocket();
+  const socket = new Socket("ws://127.0.0.1:1/devtools/browser/abc");
+  socket.fire("no-such-event", {});
+  assert.deepStrictEqual(socket.sent, []);
 });
 
 t(
@@ -3058,9 +3117,6 @@ t(
       );
       let out = "";
       child.stdout.on("data", (/** @type {Buffer} */ d) => {
-        out += String(d);
-      });
-      child.stderr.on("data", (/** @type {Buffer} */ d) => {
         out += String(d);
       });
       await new Promise((/** @type {(...args: any[]) => void} */ resolve) =>
