@@ -170,6 +170,27 @@ jobs:
         run: mise run python
       - name: pytest under coverage
         run: mise run pytest
+      - name: Record this run's coverage in the repository
+        # The python half of this repository's coverage, recorded beside the JavaScript half:
+        # one run holds both jobs, so each appender carries its own run id suffix and neither
+        # dedupe hides the other.
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          python3 -m coverage json -o coverage.json || true
+          test -f coverage.json || { echo "no coverage json found, so nothing was recorded"; exit 1; }
+          python3 ci/coverage_point.py --coverage-json coverage.json --run-id "${GITHUB_RUN_ID}-python"
+          git config user.name irvan-putra
+          git config user.email irvan.putra@gmail.com
+          git add coverage-history.json
+          if git diff --cached --quiet; then echo "this run is already recorded"; exit 0; fi
+          git commit -q -m "chore: record this run's coverage"
+          if git push -q; then echo pushed; exit 0; fi
+          git fetch -q origin main
+          git checkout -q origin/main -- coverage-history.json
+          python3 ci/coverage_point.py --coverage-json coverage.json --run-id "${GITHUB_RUN_ID}-python"
+          git add coverage-history.json
+          git commit -q -m "chore: record this run's coverage" || true
+          git push
 
   yaml:
     name: YAML and workflows
@@ -254,7 +275,7 @@ jobs:
         run: |
           npx c8 report --reporter=json-summary
           test -f coverage/coverage-summary.json || { echo "no istanbul summary found, so nothing was recorded"; exit 1; }
-          python3 tools/coverage_point.py --istanbul coverage/coverage-summary.json
+          python3 tools/coverage_point.py --istanbul coverage/coverage-summary.json --run-id "${GITHUB_RUN_ID}-js"
           git config user.name irvan-putra
           git config user.email irvan.putra@gmail.com
           git add coverage-history.json
@@ -265,7 +286,7 @@ jobs:
           # re-apply this run's point (the appender is idempotent on the run id), push again.
           git fetch -q origin main
           git checkout -q origin/main -- coverage-history.json
-          python3 tools/coverage_point.py --istanbul coverage/coverage-summary.json
+          python3 tools/coverage_point.py --istanbul coverage/coverage-summary.json --run-id "${GITHUB_RUN_ID}-js"
           git add coverage-history.json
           git commit -q -m "chore: record this run's coverage" || true
           git push
