@@ -172,18 +172,20 @@ async function auditAll(o) {
       ),
     );
     child.on("error", done(reject));
-    child.stderr.on("data", (d) => {
+    child.stderr.on("data", (/** @type {Buffer} */ d) => {
       buffer += d.toString();
       devtoolsUrl(buffer, done(resolve));
     });
   });
-  const sock = new (o.WebSocket || WebSocket)(url);
+  /** @type {any} */
+  const Socket = o.WebSocket || WebSocket;
+  const sock = new Socket(url);
   /** @type {Map<number, (msg: Object) => void>} */
   const pending = new Map();
   /** @type {(() => void) | null} */
   let pageLoaded = null;
   let id = 0;
-  sock.addEventListener("message", (e) => {
+  sock.addEventListener("message", (/** @type {{data: string}} */ e) => {
     const msg = JSON.parse(e.data);
     if (msg.id && pending.has(msg.id)) {
       /** @type {(msg: Object) => void} */ (pending.get(msg.id))(msg);

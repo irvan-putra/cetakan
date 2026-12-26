@@ -2769,69 +2769,89 @@ t("mutation_check runs as a script", () => {
 
 // --- the parts that need a browser: driven through what a test can hand in ---
 
+// --- the fake browser these tests hand in, so none of them needs a real one ---
+
+/** A child process that announces its DevTools address and can be killed. */
+function fakeBrowserChild() {
+  const { EventEmitter } = require("events");
+  const child = /** @type {any} */ (new EventEmitter());
+  child.stderr = new EventEmitter();
+  child.killed = false;
+  child.kill = () => {
+    child.killed = true;
+  };
+  setImmediate(() =>
+    child.stderr.emit(
+      "data",
+      Buffer.from(
+        "DevTools listening on ws://127.0.0.1:1/devtools/browser/abc\n",
+      ),
+    ),
+  );
+  return child;
+}
+
+/**
+ * A socket that answers the DevTools calls the driver makes. `onCall` sees each call and may
+ * answer it by returning a result; anything it does not answer gets an empty one.
+ * @param {(msg: any) => any} [onCall]
+ */
+function fakeDevToolsSocket(onCall) {
+  return class FakeSocket {
+    /** @param {string} url */
+    constructor(url) {
+      this.url = url;
+      /** @type {any[]} */
+      this.sent = [];
+      this.handlers =
+        /** @type {Record<string, ((...args: any[]) => void)[]>} */ ({});
+      setImmediate(() => this.fire("open", {}));
+    }
+    /** @param {string} name @param {(...args: any[]) => void} fn */
+    addEventListener(name, fn) {
+      (this.handlers[name] = this.handlers[name] || []).push(fn);
+    }
+    /** @param {string} name @param {Object} e */
+    fire(name, e) {
+      for (const fn of this.handlers[name] || []) fn(e);
+    }
+    /** @param {string} text */
+    send(text) {
+      const msg = JSON.parse(text);
+      this.sent.push(msg);
+      const answer = (/** @type {Object} */ result) =>
+        setImmediate(() =>
+          this.fire("message", {
+            data: JSON.stringify({ id: msg.id, result }),
+          }),
+        );
+      const given = onCall ? onCall(msg) : undefined;
+      if (given) return answer(given);
+      if (msg.method === "Target.createTarget")
+        return answer({ targetId: "t1" });
+      if (msg.method === "Target.attachToTarget")
+        return answer({ sessionId: "s1" });
+      if (msg.method === "Page.navigate") {
+        answer({});
+        return setImmediate(() =>
+          this.fire("message", {
+            data: JSON.stringify({ method: "Page.loadEventFired" }),
+          }),
+        );
+      }
+      return answer({});
+    }
+    close() {
+      this.closed = true;
+    }
+  };
+}
+
 t(
   "a11y_browser.auditAll drives the browser it is handed, page by page",
   async () => {
-    const { EventEmitter } = require("events");
-    /** A socket that answers the DevTools calls the driver makes. */
-    class FakeSocket {
-      /** @param {string} url */
-      constructor(url) {
-        this.url = url;
-        this.sent = [];
-        this.handlers = /** @type {Record<string, Function[]>} */ ({});
-        setImmediate(() => this.fire("open", {}));
-      }
-      /** @param {string} name @param {Function} fn */
-      addEventListener(name, fn) {
-        (this.handlers[name] = this.handlers[name] || []).push(fn);
-      }
-      /** @param {string} name @param {Object} e */
-      fire(name, e) {
-        for (const fn of this.handlers[name] || []) fn(e);
-      }
-      /** @param {string} text */
-      send(text) {
-        const msg = JSON.parse(text);
-        this.sent.push(msg);
-        const answer = (/** @type {Object} */ result) =>
-          setImmediate(() =>
-            this.fire("message", {
-              data: JSON.stringify({ id: msg.id, result }),
-            }),
-          );
-        if (msg.method === "Target.createTarget")
-          return answer({ targetId: "t1" });
-        if (msg.method === "Target.attachToTarget")
-          return answer({ sessionId: "s1" });
-        if (msg.method === "Page.navigate") {
-          answer({});
-          return setImmediate(() =>
-            this.fire("message", {
-              data: JSON.stringify({ method: "Page.loadEventFired" }),
-            }),
-          );
-        }
-        return answer({});
-      }
-      close() {
-        this.closed = true;
-      }
-    }
-    const child = new EventEmitter();
-    child.stderr = new EventEmitter();
-    child.killed = false;
-    child.kill = () => {
-      child.killed = true;
-    };
-    setImmediate(() =>
-      child.stderr.emit(
-        "data",
-        Buffer.from(
-          "noise\nDevTools listening on ws://127.0.0.1:1/devtools/browser/abc\n",
-        ),
-      ),
-    );
+    const FakeSocket = fakeDevToolsSocket();
+    const child = fakeBrowserChild();
     const found = [
       { id: "region", impact: "moderate", nodes: [{}], help: "Use landmarks" },
     ];
@@ -2859,59 +2879,8 @@ t(
 );
 
 t("a11y_browser.auditAll records a page it could not read", async () => {
-  const { EventEmitter } = require("events");
-  class QuietSocket {
-    /** @param {string} url */
-    constructor(url) {
-      this.url = url;
-      setImmediate(() => this.fire("open", {}));
-    }
-    /** @param {string} name @param {Function} fn */
-    addEventListener(name, fn) {
-      (this.handlers = this.handlers || {})[name] = [fn];
-    }
-    /** @param {string} name @param {Object} e */
-    fire(name, e) {
-      for (const fn of (this.handlers || {})[name] || []) fn(e);
-    }
-    /** @param {string} text */
-    send(text) {
-      const msg = JSON.parse(text);
-      const answer = (/** @type {Object} */ result) =>
-        setImmediate(() =>
-          this.fire("message", {
-            data: JSON.stringify({ id: msg.id, result }),
-          }),
-        );
-      if (msg.method === "Target.createTarget")
-        return answer({ targetId: "t1" });
-      if (msg.method === "Target.attachToTarget")
-        return answer({ sessionId: "s1" });
-      if (msg.method === "Page.navigate") {
-        answer({});
-        return setImmediate(() =>
-          this.fire("message", {
-            data: JSON.stringify({ method: "Page.loadEventFired" }),
-          }),
-        );
-      }
-      return answer({});
-    }
-    close() {
-      this.closed = true;
-    }
-  }
-  const child = new EventEmitter();
-  child.stderr = new EventEmitter();
-  child.kill = () => {};
-  setImmediate(() =>
-    child.stderr.emit(
-      "data",
-      Buffer.from(
-        "DevTools listening on ws://127.0.0.1:1/devtools/browser/abc\n",
-      ),
-    ),
-  );
+  const QuietSocket = fakeDevToolsSocket();
+  const child = fakeBrowserChild();
   const results = await a11yBrowser.auditAll({
     root: "/repo",
     pages: ["broken.html"],
@@ -2947,6 +2916,7 @@ t("a11y_check.main audits with the browser module it is handed", async () => {
 
 t("a11y_browser.auditAll gives up on a browser that says nothing", async () => {
   const { EventEmitter } = require("events");
+  /** @type {any} */
   const child = new EventEmitter();
   child.stderr = new EventEmitter();
   child.killed = false;
@@ -2959,12 +2929,14 @@ t("a11y_browser.auditAll gives up on a browser that says nothing", async () => {
       pages: ["index.html"],
       spawn: () => child,
       WebSocket: function () {
-        return {
-          addEventListener(name, fn) {
-            this.name = name;
+        /** @type {any} */
+        const socket = {
+          addEventListener(/** @type {string} */ name, /** @type {any} */ fn) {
+            socket.name = name;
             void fn;
           },
         };
+        return socket;
       },
       startupSeconds: 0.05,
       rm: () => {},
@@ -2976,7 +2948,7 @@ t("a11y_browser.auditAll gives up on a browser that says nothing", async () => {
 
 t("a11y_browser.auditAll fails at once when the browser dies", async () => {
   const { EventEmitter } = require("events");
-  const child = new EventEmitter();
+  const child = /** @type {any} */ (new EventEmitter());
   child.stderr = new EventEmitter();
   child.kill = () => {};
   setImmediate(() => child.emit("exit", 1));
@@ -2986,12 +2958,14 @@ t("a11y_browser.auditAll fails at once when the browser dies", async () => {
       pages: ["index.html"],
       spawn: () => child,
       WebSocket: function () {
-        return {
-          addEventListener(name, fn) {
-            this.name = name;
+        /** @type {any} */
+        const socket = {
+          addEventListener(/** @type {string} */ name, /** @type {any} */ fn) {
+            socket.name = name;
             void fn;
           },
         };
+        return socket;
       },
       rm: () => {},
     }),
@@ -3002,37 +2976,9 @@ t("a11y_browser.auditAll fails at once when the browser dies", async () => {
 t(
   "a11y_browser.auditAll runs the in-page axe when no audit is handed in",
   async () => {
-    const { EventEmitter } = require("events");
-    class AxeSocket {
-      /** @param {string} url */
-      constructor(url) {
-        this.url = url;
-        this.handlers = /** @type {Record<string, Function[]>} */ ({});
-        setImmediate(() => this.fire("open", {}));
-      }
-      /** @param {string} name @param {Function} fn */
-      addEventListener(name, fn) {
-        (this.handlers[name] = this.handlers[name] || []).push(fn);
-      }
-      /** @param {string} name @param {Object} e */
-      fire(name, e) {
-        for (const fn of this.handlers[name] || []) fn(e);
-      }
-      /** @param {string} text */
-      send(text) {
-        const msg = JSON.parse(text);
-        const answer = (/** @type {Object} */ result) =>
-          setImmediate(() =>
-            this.fire("message", {
-              data: JSON.stringify({ id: msg.id, result }),
-            }),
-          );
-        if (msg.method === "Target.createTarget")
-          return answer({ targetId: "t1" });
-        if (msg.method === "Target.attachToTarget")
-          return answer({ sessionId: "s1" });
-        if (msg.method === "Runtime.evaluate")
-          return answer({
+    const AxeSocket = fakeDevToolsSocket((msg) =>
+      msg.method === "Runtime.evaluate"
+        ? {
             result: {
               value: {
                 violations: [
@@ -3040,32 +2986,10 @@ t(
                 ],
               },
             },
-          });
-        if (msg.method === "Page.navigate") {
-          answer({});
-          return setImmediate(() =>
-            this.fire("message", {
-              data: JSON.stringify({ method: "Page.loadEventFired" }),
-            }),
-          );
-        }
-        return answer({});
-      }
-      close() {
-        this.closed = true;
-      }
-    }
-    const child = new EventEmitter();
-    child.stderr = new EventEmitter();
-    child.kill = () => {};
-    setImmediate(() =>
-      child.stderr.emit(
-        "data",
-        Buffer.from(
-          "DevTools listening on ws://127.0.0.1:1/devtools/browser/abc\n",
-        ),
-      ),
+          }
+        : undefined,
     );
+    const child = fakeBrowserChild();
     // No axe and no rm: both fall back to what the module itself uses, so the run cleans up
     // after itself with the real removal and reads the real axe source from disk.
     const results = await a11yBrowser.auditAll({
@@ -3113,7 +3037,7 @@ t("bombadil_check's command line serves the built site", async () => {
       { cwd: root, stdio: ["ignore", "pipe", "pipe"] },
     );
     const line = await new Promise(
-      (/** @type {Function} */ resolve, reject) => {
+      (/** @type {(...args: any[]) => void} */ resolve, reject) => {
         let out = "";
         const timer = setTimeout(() => {
           child.kill();
@@ -3130,7 +3054,7 @@ t("bombadil_check's command line serves the built site", async () => {
       },
     );
     child.kill("SIGINT");
-    await new Promise((/** @type {Function} */ resolve) =>
+    await new Promise((/** @type {(...args: any[]) => void} */ resolve) =>
       child.on("close", resolve),
     );
     assert.match(String(line), /serving _site at http:\/\/127\.0\.0\.1:\d+\//);
@@ -3167,7 +3091,7 @@ t(
       child.stderr.on("data", (/** @type {Buffer} */ d) => {
         out += String(d);
       });
-      await new Promise((/** @type {Function} */ resolve) =>
+      await new Promise((/** @type {(...args: any[]) => void} */ resolve) =>
         child.on("close", resolve),
       );
       // A browser whose endpoint refuses the connection must not pass quietly.
