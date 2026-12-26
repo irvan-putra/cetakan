@@ -176,21 +176,16 @@ jobs:
         # dedupe hides the other.
         if: always() && github.event_name != 'pull_request'
         run: |
-          python3 -m coverage json -o coverage.json || true
+          # Through tools/run.sh, so coverage is the one the pinned venv built: mise's python3
+          # has no coverage module, and calling it directly is how this step recorded nothing.
+          sh tools/run.sh coverage json -o coverage.json \
+            || { echo "coverage could not write its json, so nothing was recorded"; exit 1; }
           test -f coverage.json || { echo "no coverage json found, so nothing was recorded"; exit 1; }
-          python3 ci/coverage_point.py --coverage-json coverage.json --run-id "${GITHUB_RUN_ID}-python"
-          git config user.name irvan-putra
-          git config user.email irvan.putra@gmail.com
-          git add coverage-history.json
-          if git diff --cached --quiet; then echo "this run is already recorded"; exit 0; fi
-          git commit -q -m "chore: record this run's coverage"
-          if git push -q; then echo pushed; exit 0; fi
-          git fetch -q origin main
-          git checkout -q origin/main -- coverage-history.json
-          python3 ci/coverage_point.py --coverage-json coverage.json --run-id "${GITHUB_RUN_ID}-python"
-          git add coverage-history.json
-          git commit -q -m "chore: record this run's coverage" || true
-          git push
+          # The JavaScript half of this repository records into the same file, so a plain push here
+          # can lose. ci/record-coverage.sh retries by moving onto the remote's head, and fails this
+          # step when the point never lands.
+          sh ci/record-coverage.sh sh tools/run.sh python3 ci/coverage_point.py \
+            --coverage-json coverage.json --run-id "${GITHUB_RUN_ID}-python"
 
   yaml:
     name: YAML and workflows
@@ -275,21 +270,11 @@ jobs:
         run: |
           npx c8 report --reporter=json-summary
           test -f coverage/coverage-summary.json || { echo "no istanbul summary found, so nothing was recorded"; exit 1; }
-          python3 tools/coverage_point.py --istanbul coverage/coverage-summary.json --run-id "${GITHUB_RUN_ID}-js"
-          git config user.name irvan-putra
-          git config user.email irvan.putra@gmail.com
-          git add coverage-history.json
-          if git diff --cached --quiet; then echo "this run is already recorded"; exit 0; fi
-          git commit -q -m "chore: record this run's coverage"
-          if git push -q; then echo pushed; exit 0; fi
-          # Two runs of the same commit can race for this one file; take the remote record,
-          # re-apply this run's point (the appender is idempotent on the run id), push again.
-          git fetch -q origin main
-          git checkout -q origin/main -- coverage-history.json
-          python3 tools/coverage_point.py --istanbul coverage/coverage-summary.json --run-id "${GITHUB_RUN_ID}-js"
-          git add coverage-history.json
-          git commit -q -m "chore: record this run's coverage" || true
-          git push
+          # The Python job records into the same file, so a plain push here can lose.
+          # ci/record-coverage.sh retries by moving onto the remote's head, and fails this step
+          # when the point never lands.
+          sh ci/record-coverage.sh python3 tools/coverage_point.py \
+            --istanbul coverage/coverage-summary.json --run-id "${GITHUB_RUN_ID}-js"
 
   checks:
     name: Every group
