@@ -891,6 +891,8 @@ t("run_group runs each step and stops at the first failure", () => {
     0,
   );
   assert.deepStrictEqual(ran, ["one", "two"]);
+  // This runner always fails, so the step after the first is never reached: the failure comes
+  // first and the other answer of a runner has its own test below.
   /** @type {string[]} */
   const stopped = [];
   assert.strictEqual(
@@ -898,7 +900,7 @@ t("run_group runs each step and stops at the first failure", () => {
       cfg,
       run: (step) => {
         stopped.push(step);
-        return step === "one" ? 3 : 0;
+        return 3;
       },
     }),
     3,
@@ -906,6 +908,30 @@ t("run_group runs each step and stops at the first failure", () => {
   assert.deepStrictEqual(stopped, ["one"]);
   console.log = log;
 });
+t(
+  "run_group runs the steps before the one that fails, and answers with its code",
+  () => {
+    const log = console.log;
+    console.log = () => {};
+    /** @type {string[]} */
+    const ran = [];
+    try {
+      assert.strictEqual(
+        runGroup.main("a", {
+          cfg: { groups: { a: ["one", "two", "three"] } },
+          run: (step) => {
+            ran.push(step);
+            return step === "two" ? 3 : 0;
+          },
+        }),
+        3,
+      );
+    } finally {
+      console.log = log;
+    }
+    assert.deepStrictEqual(ran, ["one", "two"]);
+  },
+);
 t("run_group runs one group as a script", () => {
   const r = runScript("run_group.js", ["js"]);
   assert.strictEqual(r.status, 0);
@@ -1016,7 +1042,11 @@ const fakeTool = (member) => ({
   member: member,
 });
 
-/** @param {string[]} log */
+/**
+ * A stand-in for the commands bootstrap runs. `tar` is the only one it runs: the Python tools are
+ * mise's job, so nothing here unpacks them and nothing here stands in for python3 or pip.
+ * @param {string[]} log
+ */
 function fakeRun(log) {
   return (/** @type {string} */ cmd, /** @type {string[]} */ args) => {
     log.push([cmd, ...args].join(" "));
@@ -1027,10 +1057,6 @@ function fakeRun(log) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, "binary");
     }
-    if (cmd === "python3")
-      fs.mkdirSync(args[args.length - 1], { recursive: true });
-    if (path.basename(cmd) === "pip")
-      fs.mkdirSync(path.dirname(cmd), { recursive: true });
   };
 }
 
@@ -1578,17 +1604,39 @@ t(
 );
 
 t(
-  "a11y_browser.auditOne answers with violations, or with why it could not",
+  "a11y_browser.auditOne hands the page's own browser to the runner, and answers with violations or with why it could not",
   async () => {
+    // The two things auditOne gives the runner. The runner calls both, so a run that stopped
+    // handing them over would fail here rather than pass quietly.
+    /** @type {string[]} */
+    const asked = [];
+    const page = {
+      send: async (/** @type {string} */ method) => {
+        asked.push(method);
+        return "answered";
+      },
+      navigate: async () => {
+        asked.push("navigate");
+      },
+    };
     const clean = await a11yBrowser.auditOne({
       rel: "index.html",
-      axe: async () => [
-        { id: "region", impact: "moderate", nodes: [], help: "Use landmarks" },
-      ],
-      send: async () => ({}),
-      navigate: async () => {},
+      axe: async (cdp) => {
+        await cdp.navigate();
+        assert.strictEqual(await cdp.send("Runtime.evaluate"), "answered");
+        return [
+          {
+            id: "region",
+            impact: "moderate",
+            nodes: [],
+            help: "Use landmarks",
+          },
+        ];
+      },
+      ...page,
       axeSource: "",
     });
+    assert.deepStrictEqual(asked, ["navigate", "Runtime.evaluate"]);
     assert.deepStrictEqual(clean, {
       file: "site/index.html",
       violations: [
@@ -1602,8 +1650,7 @@ t(
       axe: async () => {
         throw new Error("axe answered with nothing");
       },
-      send: async () => ({}),
-      navigate: async () => {},
+      ...page,
       axeSource: "",
     });
     assert.deepStrictEqual(broke, {
@@ -1709,11 +1756,8 @@ t(
       String(broken.error),
       /chrome would not start; _site\/other\.html/,
     );
-    const none = await a11y.main({
-      root: "/nowhere",
-      pages: [],
-      audit: async () => [],
-    });
+    // No page means no audit to run, which is why this one hands none in.
+    const none = await a11y.main({ root: "/nowhere", pages: [] });
     assert.strictEqual(none.pages, 0);
     assert.match(String(none.error), /found no page/);
   },
@@ -1900,6 +1944,15 @@ function fetchText(url) {
 }
 
 /**
+ * A served site for the tests that do not serve anything. The check closes what it is given, and
+ * this one has nothing to close.
+ * @returns {{url: string, close: () => Promise<void>}}
+ */
+function fakeServed() {
+  return { url: "http://127.0.0.1:4321/", close: async () => {} };
+}
+
+/**
  * A root with a site/ directory, and everything main reaches outside node handed to it, so the
  * check's own logic runs without a browser or a site.
  * @param {string} dir
@@ -1917,10 +1970,7 @@ function bombadilOpts(dir, o) {
         fs.mkdirSync(path.join(dir, "_site"), { recursive: true });
         fs.writeFileSync(path.join(dir, "_site", "index.html"), "");
       },
-      serve: async () => ({
-        url: "http://127.0.0.1:4321/",
-        close: async () => {},
-      }),
+      serve: async () => fakeServed(),
       run: async () => ({ code: 0, output: "", timedOut: false }),
       readTrace: () => "",
     },
@@ -2409,7 +2459,7 @@ t(
           /** @type {{port?: number}|undefined} */ o,
         ) => {
           asked.push(base + " " + (o && o.port));
-          return { url: "http://127.0.0.1:4321/", close: async () => {} };
+          return fakeServed();
         },
       );
       assert.strictEqual(code, 0);
@@ -2501,6 +2551,10 @@ t(
 );
 
 // --- tools/mutation_check.js: the check that asks whether the tests would notice ---
+
+/** A test runner that answers as one whose tests failed, which is a planted fault caught. */
+const caughtFault = () => 1;
+
 t(
   "mutation_check reads the list, and refuses an entry that does not apply exactly once",
   () => {
@@ -2541,7 +2595,10 @@ t(
       group: "g",
       why: "w",
     };
-    const caught = mutation.plant(m, Object.assign({ runCheck: () => 1 }, o));
+    const caught = mutation.plant(
+      m,
+      Object.assign({ runCheck: caughtFault }, o),
+    );
     assert.deepStrictEqual(caught, {
       file: "tools/x.js",
       line: 1,
@@ -2554,9 +2611,10 @@ t(
     assert.strictEqual(survivor.killed, false);
     assert.match(survivor.why, /tests passed against the planted fault/);
     assert.strictEqual(files["/r/tools/x.js"], "keep this\n");
+    // A stale entry is answered before any test runs, so this runner is handed in and not called.
     const stale = mutation.plant(
       Object.assign({}, m, { find: "gone" }),
-      Object.assign({ runCheck: () => 1 }, o),
+      Object.assign({ runCheck: caughtFault }, o),
     );
     assert.strictEqual(stale.stale, true);
     assert.strictEqual(stale.line, 0);
@@ -2723,7 +2781,7 @@ t("mutation_check.listMode says whether every entry still applies", () => {
     assert.strictEqual(mutation.listMode({ root: dir }), 1);
     assert.strictEqual(mutation.entry(["--list"], { root: dir }), 1);
     // with no list handed in, main reads the one in the root
-    const fromFile = mutation.main({ root: dir, runCheck: () => 1 });
+    const fromFile = mutation.main({ root: dir, runCheck: caughtFault });
     assert.strictEqual(fromFile.count, 1);
     assert.strictEqual(fromFile.findings.length, 1);
     const oldCode = process.exitCode;
@@ -2768,8 +2826,12 @@ t("mutation_check runs as a script", () => {
 
 // --- the fake browser these tests hand in, so none of them needs a real one ---
 
-/** A child process that announces its DevTools address and can be killed. */
-function fakeBrowserChild() {
+/**
+ * A child process that can be killed, and says where its DevTools endpoint is unless `announce`
+ * is false, which is the browser that dies before it gets that far.
+ * @param {boolean} [announce]
+ */
+function fakeBrowserChild(announce) {
   const { EventEmitter } = require("events");
   const child = /** @type {any} */ (new EventEmitter());
   child.stderr = new EventEmitter();
@@ -2777,6 +2839,7 @@ function fakeBrowserChild() {
   child.kill = () => {
     child.killed = true;
   };
+  if (announce === false) return child;
   setImmediate(() =>
     child.stderr.emit(
       "data",
@@ -2933,10 +2996,7 @@ t("a11y_browser.auditAll gives up on a browser that says nothing", async () => {
 });
 
 t("a11y_browser.auditAll fails at once when the browser dies", async () => {
-  const { EventEmitter } = require("events");
-  const child = /** @type {any} */ (new EventEmitter());
-  child.stderr = new EventEmitter();
-  child.kill = () => {};
+  const child = fakeBrowserChild(false);
   setImmediate(() => child.emit("exit", 1));
   await assert.rejects(
     a11yBrowser.auditAll({
@@ -2946,6 +3006,8 @@ t("a11y_browser.auditAll fails at once when the browser dies", async () => {
     }),
     /exited without saying where its DevTools endpoint is/,
   );
+  // It died on its own, so there is nothing left to kill.
+  assert.strictEqual(child.killed, false);
 });
 
 t(
