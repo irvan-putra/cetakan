@@ -188,13 +188,13 @@ jobs:
           sh tools/run.sh coverage json -o coverage.json \
             || { echo "coverage could not write its json, so nothing was recorded"; exit 0; }
           test -f coverage.json || { echo "no coverage json found, so nothing was recorded"; exit 0; }
-          # The JavaScript half of this repository records into the same file, so a plain push here
+          # The JavaScript half of this repository records into the same file, so a plain push
+          # here can lose. ci/record-coverage.sh retries by moving onto the remote's head, and
+          # fails this step when the point never lands.
           mkdir -p coverage-point
-          # can lose. ci/record-coverage.sh retries by moving onto the remote's head, and fails this --history coverage-point/point.json
-          # step when the point never lands.
-          mkdir -p coverage-point
-          sh tools/run.sh python3 ci/coverage_point.py \ --history coverage-point/point.json
-            --coverage-json coverage.json --run-id "${GITHUB_RUN_ID}-python"
+          sh tools/run.sh python3 ci/coverage_point.py \
+            --coverage-json coverage.json --run-id "${GITHUB_RUN_ID}-python" \
+            --history coverage-point/point.json
 
   yaml:
     name: YAML and workflows
@@ -280,12 +280,12 @@ jobs:
           npx c8 report --reporter=json-summary
           test -f coverage/coverage-summary.json || { echo "no istanbul summary found, so nothing was recorded"; exit 0; }
           # The Python job records into the same file, so a plain push here can lose.
-          mkdir -p coverage-point
-          # ci/record-coverage.sh retries by moving onto the remote's head, and fails this step --history coverage-point/point.json
+          # ci/record-coverage.sh retries by moving onto the remote's head, and fails this step
           # when the point never lands.
           mkdir -p coverage-point
-          python3 tools/coverage_point.py \ --history coverage-point/point.json
-            --istanbul coverage/coverage-summary.json --run-id "${GITHUB_RUN_ID}-js"
+          python3 tools/coverage_point.py \
+            --istanbul coverage/coverage-summary.json --run-id "${GITHUB_RUN_ID}-js" \
+            --history coverage-point/point.json
 
   checks:
     name: Every group
