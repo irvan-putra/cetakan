@@ -447,6 +447,16 @@ const b = { ranges: [{ startOffset: 1798, endOffset: 1979, count: 0 }] };
 
 A merge that fails either test is reporting a number nobody should fix code against.
 
+The one thing these rules cannot do, written down here so the next repository inherits it rather
+than rediscovering it: **a module-scope expression under the file root cannot be credited without
+also crediting a top-level branch no pass took, so it stays a gap.** The root range is entered by
+any load, so it is no evidence about what ran inside it; a branch that a pass took is merely absent
+from that pass, and a branch no pass took is reported at zero everywhere, which leaves the two
+looking the same from the root. Denting has both live examples: `web/app.js:16`
+(`load() || seedLibrary(newSong())`) and the boot sentence at `web/app.js:420`. Both run, both stay
+gaps. The limit is the rule's, not the code's, and a repository that sees this shape should know it
+before spending a day writing flows for it.
+
 ### The CI shape
 
 The list of checks and their order live in one file, `tools/check_groups.json`, in five groups:
