@@ -505,6 +505,24 @@ npm run check           # every check, in the order tools/check_groups.json list
 mise task of that name, so nothing documented changed. `mise run check` is the same run without
 npm in the middle.
 
+#### When npm cannot reach the registry
+
+A sandbox with a command limit can have node and npm and still fail `npm install`: the fetch is
+what runs out, not the build. Fetch the one package and unpack it instead. The version is the one
+`package.json` pins.
+
+```sh
+npm pack prettier@3.10.2 --offline
+tar -xzf prettier-3.10.2.tgz
+node package/bin/prettier.cjs --check .
+```
+
+`--offline` is the point: it uses the copy npm already cached and fails at once instead of waiting
+out a fetch that will not finish. If the cache is cold it says so, and dropping the flag is the
+one line to change. This avoids installing the whole dev tree for one binary, and it avoids the
+tempting shortcut of running a prettier other than the pinned one, which is how seven pushes went
+red on versions instead of on the code.
+
 pytest and coverage are the exception: they are pinned in `mise.toml` too, but a mise task builds
 them into `.tools/venv` rather than installing them as standalone tools, because pyright has to
 import pytest to type the tests. `pyrightconfig.json` points at that virtualenv.
