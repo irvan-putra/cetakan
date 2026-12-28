@@ -457,6 +457,25 @@ looking the same from the root. Denting has both live examples: `web/app.js:16`
 gaps. The limit is the rule's, not the code's, and a repository that sees this shape should know it
 before spending a day writing flows for it.
 
+A second tool fact, learned the same way and worth the same warning: **in the Chrome the drivers
+pin, V8 reports an early-return or terminator statement at the end of a block at zero even when it
+runs.** The range is there in the report and reads zero while the range that encloses it carries a
+count in the hundreds, so it looks exactly like a branch no pass took. Daya has four live examples,
+measured one at a time: `docs/compose-engines.js` 3453-3461 (the `|| "app"` fallback in `slug`,
+enclosing function count 24, and the storage key can only come out `app-todo` if the operand ran),
+27060-27069 (`head = h;` in the bayes head selection, enclosing `forEach` count 20, heading comes out
+`Shopping list`), 2400-2407 (the accent loop's `if (accent !== null) return;`, enclosing count 894)
+and 13264-13284 (`editDistance1`'s terminating `return true`, enclosing count 287). Rewriting the
+first as a statement instead of an operand was tried and measured: the new statement also read zero,
+so the shape is not the cause.
+
+What to do when a repository sees this shape: look for a seam that lets an assertion prove the code
+ran - a directly callable function, an exported list, an injectable argument - and where one exists
+the range can be written down with its proof. Where no seam exists and the effect is unobservable
+from outside, expect a small honest red rather than a green that means nothing: a red range with a
+known cause is the cheap end of this, and a limits file whose proofs are arguments from reading the
+code is the expensive one.
+
 ### The CI shape
 
 The list of checks and their order live in one file, `tools/check_groups.json`, in five groups:
