@@ -100,8 +100,27 @@ jobs:
           GIT_IDENTITY_QUERY=1 . ci/git-identity.sh
           if [ -z "${BEFORE:-}" ] || [ "${BEFORE}" = "0000000000000000000000000000000000000000" ]; then
             revs=$(git rev-parse HEAD)
-          else
+            range="the pushed commit alone"
+          elif git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
             revs=$(git rev-list "${BEFORE}..HEAD")
+            range="${BEFORE}..HEAD"
+          else
+            # A rewritten range is a normal thing here: re-authoring a commit to the address
+            # MAINTAINERS names is standing policy, and an amend or a rebase leaves BEFORE off
+            # the history. Say so in one line, read from the merge base instead, and check every
+            # commit in that range: a commit that really carries the wrong identity still fails.
+            base=$(git merge-base "$BEFORE" HEAD 2>/dev/null | head -n 1)
+            if [ -z "$base" ]; then
+              if ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+                echo "::error::identity guard: $BEFORE is not in this clone, so the range it names cannot be read; the job needs a full history (fetch-depth: 0)"
+              else
+                echo "::error::identity guard: $BEFORE and HEAD share no history, so there is no range to read"
+              fi
+              exit 1
+            fi
+            echo "identity guard: $BEFORE is not an ancestor of HEAD (the history was rewritten); reading ${base}..HEAD instead"
+            revs=$(git rev-list "${base}..HEAD")
+            range="${base}..HEAD"
           fi
           bad=""
           for sha in $revs; do
@@ -132,4 +151,4 @@ jobs:
             echo "identity guard: fix them with ci/git-identity.sh and a rewrite, or record the author in CONTRIBUTORS" >&2
             exit 1
           fi
-          echo "identity guard: every commit checked carries a recorded identity"
+          echo "identity guard: every commit in $range carries a recorded identity"
