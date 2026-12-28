@@ -408,6 +408,45 @@ Adding `if (report.total > 1000000) return ...` to `tools/check_links.js` with n
 branches to 99.5% and the run stopped with `ERROR: Coverage for branches (99.5%) does not meet
 global threshold (100%)`.
 
+### Merging more than one coverage report
+
+A page or a process measured by two runs produces two reports, and the figure has to be
+their union. Unioning V8 ranges by their exact offsets is wrong in both directions, and
+this template says so because the trap has already cost a run twice:
+
+- **The false green.** The file's root range is entered by any load and spans every byte.
+  Treat it as evidence and every gap in the file reads covered. It never counts.
+- **The false red.** Two compiles of the same file draw their boundaries differently: one
+  report can say `1798-1898` entered while another says `1798-1979` at zero. Keyed by
+  offsets both are kept, and the wider zero range reads as a gap over code that ran.
+
+The rules that are right, in order, for each zero range:
+
+1. it is covered when another report entered a range that starts at the same offset and
+   ends at or beyond its end;
+2. it is covered when a report that did not report it at all entered a range enclosing it,
+   because that is what a taken ternary branch looks like - read the source to tell an
+   expression's own zero from a function that never ran, and refuse credit when the source
+   cannot be read;
+3. otherwise it is a gap, and where another pass entered part of it, the gap starts where
+   that pass stopped rather than covering the whole range.
+
+Two tests, one per direction, and they belong in the template's own suite:
+
+```js
+// the false green: a root range must not cover a real gap
+const root = { ranges: [{ startOffset: 0, endOffset: 100, count: 1 },
+                        { startOffset: 40, endOffset: 60, count: 0 }] };
+// merge([root]) must report one gap, at 40-60, and not a covered file
+
+// the false red: a wider zero range is credited only as far as another pass entered
+const a = { ranges: [{ startOffset: 1798, endOffset: 1898, count: 2 }] };
+const b = { ranges: [{ startOffset: 1798, endOffset: 1979, count: 0 }] };
+// merge([a, b]) must report the range covered, and one gap at 1898-1979
+```
+
+A merge that fails either test is reporting a number nobody should fix code against.
+
 ### The CI shape
 
 The list of checks and their order live in one file, `tools/check_groups.json`, in five groups:
