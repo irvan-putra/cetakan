@@ -610,6 +610,16 @@ one line to change. This avoids installing the whole dev tree for one binary, an
 tempting shortcut of running a prettier other than the pinned one, which is how seven pushes went
 red on versions instead of on the code.
 
+The same trick covers any single-binary package the pinned version of which is already cached.
+It does not cover a tool that brings its own dependency tree. `vitest` is that case: packing
+`vitest` alone gives a tarball whose `vite` and `@vitest/*` imports are missing, so the binary
+starts and dies on the first import. For vitest the working shape is `npm ci --offline`, which
+reads `package-lock.json` and installs every package in it from the cache in one pass; when the
+cache is cold there is nothing to do but let a fetch finish somewhere with the time for it.
+Stated plainly because it is not verified here: the prettier commands above were run and the
+vitest line is what the dependency layout implies, so try `npm ci --offline` first and report
+back rather than trusting this paragraph the way the prettier one can be trusted.
+
 pytest and coverage are the exception: they are pinned in `mise.toml` too, but a mise task builds
 them into `.tools/venv` rather than installing them as standalone tools, because pyright has to
 import pytest to type the tests. `pyrightconfig.json` points at that virtualenv.
