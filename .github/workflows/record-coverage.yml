@@ -12,6 +12,11 @@ on:
     types: [completed]
 permissions:
   contents: write
+# Two runs finishing together used to write the same file at once and the loser gave up after
+# eight attempts. One writer at a time: the second waits instead of losing its point.
+concurrency:
+  group: coverage-record-${{ github.repository }}
+  cancel-in-progress: false
 jobs:
   record:
     # A cancelled or skipped run measured nothing and uploaded nothing; every other run,
