@@ -241,7 +241,12 @@ jobs:
   coverage:
     name: Coverage, merged
     needs: js
-    if: needs.js.result == 'success'
+    # The figure this job records is the only place a red JavaScript run's coverage lands: the
+    # js job keeps its slice and records nothing itself. Gating the merge on js succeeding threw
+    # that measurement away exactly when it mattered (Irvan, 28 December 2026: a red run should
+    # still publish and record its point). always() so the merge runs with whatever slices exist,
+    # and the download tolerates a missing one.
+    if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
@@ -263,6 +268,9 @@ jobs:
         run: npm ci
       - name: Download every coverage slice
         uses: actions/download-artifact@v4
+        # A red js job may have uploaded no slice at all; the merge then has nothing to read and
+        # says so in its own output instead of failing here.
+        continue-on-error: true
         with:
           pattern: coverage-*
           path: coverage/tmp
