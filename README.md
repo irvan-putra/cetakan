@@ -54,6 +54,15 @@ branch when the work is big, and a branch is pushed as soon as it is created, so
 local waiting for a batch. Pushing early is also what makes the branch rule work: the pull
 request is the running record only if the commits are there to read.
 
+**Read the commit's own `--stat` after committing.** A commit can differ from the tree you
+think you committed. On 28 December 2026 a version bump changed a page's version line and the
+change never reached the commit: four characters leave the file the same size, its mtime matched
+the index entry, and git answered "unchanged" from the stat data without reading the content.
+`git status` and `git diff` both said clean while the file on disk said something else, and the
+guard caught it one commit later on `main`. The habit that finds it is the cheap one: after
+committing, read `git show --stat HEAD` and check that every file you changed is in it. A file
+that is missing there is missing for a reason, and the reason is usually worth knowing.
+
 **Every commit carries a recorded identity.** Commits here are authored and committed by
 `irvan-putra`, at the address `MAINTAINERS` names. The identity is not remembered by whoever
 commits, and it is not a comment inside the guard: it lives in two files at the root, and the guard
