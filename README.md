@@ -417,6 +417,16 @@ Adding `if (report.total > 1000000) return ...` to `tools/check_links.js` with n
 branches to 99.5% and the run stopped with `ERROR: Coverage for branches (99.5%) does not meet
 global threshold (100%)`.
 
+### One run, more than one figure
+
+`tools/coverage_point.py` appends a point keyed on the run id, and it is idempotent on that id: a
+second call in the same run is treated as a duplicate and dropped. That is what keeps a re-run from
+writing the same point twice, and it is also what swallows the second figure when one run measures
+more than one thing. A repository that records a JavaScript point and a Rust point from the same
+workflow must therefore give each its own id, with a suffix: `--run-id "${GITHUB_RUN_ID}-rust"` for
+the Rust figure, `-js` for the JavaScript one. Without the suffix the second figure is not an error
+and not a warning - it simply never appears, and the chart shows one measure where there were two.
+
 ### Merging more than one coverage report
 
 A page or a process measured by two runs produces two reports, and the figure has to be

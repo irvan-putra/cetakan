@@ -21,6 +21,13 @@ jobs:
   checks:
     name: Rust (cargo)
     runs-on: ubuntu-latest
+    # This job writes the Rust figure into coverage-history.json and pushes it, so it needs write
+    # access of its own; the rest of the workflow stays read-only.
+    permissions:
+      contents: write
+    concurrency:
+      group: coverage-record-${{ github.repository }}
+      cancel-in-progress: false
     steps:
       - name: Check out the repository
         uses: actions/checkout@v6
@@ -58,8 +65,43 @@ jobs:
       - name: Test
         working-directory: rust
         run: cargo test --locked
+      # The lcov file is written before the gate, so a run below the threshold still leaves a
+      # figure to publish (Irvan, 28 December 2026: a red run should still publish and record its
+      # point). Below the threshold cargo-llvm-cov exits 1 and prints only the table, so the
+      # numbers in it are the reason the step went red.
+      - name: Coverage report
+        working-directory: rust
+        run: cargo llvm-cov --locked --lcov --output-path ../lcov.info
       - name: Coverage
         working-directory: rust
-        # Below the threshold cargo-llvm-cov exits 1 and prints only the table, so the
-        # numbers in it are the reason the step went red.
         run: cargo llvm-cov --locked --fail-under-lines 100 --summary-only
+      # The history lives where the work does. The run id carries a -rust suffix because this
+      # repository already records a JavaScript point in the same run: the appender is idempotent
+      # on the run id, so a second figure under the bare id would be swallowed as a duplicate.
+      - name: Record this run's Rust coverage in the repository
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          test -f lcov.info || { echo "no lcov report found, so nothing was recorded"; exit 0; }
+          python3 tools/coverage_point.py --lcov lcov.info --run-id "${GITHUB_RUN_ID}-rust"
+          git config user.name irvan-putra
+          git config user.email irvan.putra@gmail.com
+          git add coverage-history.json
+          if git diff --cached --quiet; then echo "this run is already recorded"; exit 0; fi
+          git commit -q -m "chore: record this run's rust coverage"
+          if git push -q; then echo pushed; exit 0; fi
+          attempt=1
+          while [ "$attempt" -le 5 ]; do
+            git fetch -q origin main
+            git reset -q --hard origin/main
+            python3 tools/coverage_point.py --lcov lcov.info --run-id "${GITHUB_RUN_ID}-rust"
+            git config user.name irvan-putra
+            git config user.email irvan.putra@gmail.com
+            git add coverage-history.json
+            if git diff --cached --quiet; then echo "this run is already recorded"; exit 0; fi
+            git commit -q -m "chore: record this run's rust coverage"
+            if git push -q; then echo "pushed on attempt ${attempt}"; exit 0; fi
+            echo "attempt ${attempt} was rejected, retrying onto the new head"
+            attempt=$((attempt + 1))
+          done
+          echo "::error::the coverage record could not be pushed after 5 attempts"
+          exit 1
