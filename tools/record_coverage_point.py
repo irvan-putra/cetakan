@@ -137,9 +137,9 @@ def main(argv: list[str] | None = None) -> int:
 
     body: dict[str, Any] = {
         "message": "chore: record this run's coverage",
-        "content": base64.b64encode(
-            formatted(json.dumps(doc)).encode("utf-8")
-        ).decode("ascii"),
+        "content": base64.b64encode(formatted(json.dumps(doc)).encode("utf-8")).decode(
+            "ascii"
+        ),
         "branch": branch,
     }
     if sha:
