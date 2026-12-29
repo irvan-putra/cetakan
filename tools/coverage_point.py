@@ -24,6 +24,7 @@ run can be recorded honestly instead of pretending to be a workflow.
 import argparse
 import datetime
 import json
+import math
 import os
 import re
 import sys
@@ -105,7 +106,7 @@ def _with_percentages(counts: Mapping[str, float | int | None]) -> Counts:
     for name in ("statements", "branches", "functions", "lines"):
         covered, total = counts.get(name), counts.get(name + "_total")
         out[name] = (
-            round(100.0 * covered / total, 2)
+            (100.0 if covered >= total else math.floor(10000.0 * covered / total) / 100.0)
             if isinstance(covered, int) and isinstance(total, int) and total
             else None
         )
