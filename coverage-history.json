@@ -56,6 +56,20 @@
    "lines": 100.0,
    "lines_covered": 25,
    "lines_total": 25
+  },
+  {
+   "run_id": "52485954525-rust",
+   "run_at": "2026-12-29T08:56:05Z",
+   "statements": 100.0,
+   "statements_covered": 25,
+   "statements_total": 25,
+   "branches": null,
+   "functions": 100.0,
+   "functions_covered": 7,
+   "functions_total": 7,
+   "lines": 100.0,
+   "lines_covered": 25,
+   "lines_total": 25
   }
  ]
 }
