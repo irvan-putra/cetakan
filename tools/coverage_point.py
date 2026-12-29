@@ -106,7 +106,11 @@ def _with_percentages(counts: Mapping[str, float | int | None]) -> Counts:
     for name in ("statements", "branches", "functions", "lines"):
         covered, total = counts.get(name), counts.get(name + "_total")
         out[name] = (
-            (100.0 if covered >= total else math.floor(10000.0 * covered / total) / 100.0)
+            (
+                100.0
+                if covered >= total
+                else math.floor(10000.0 * covered / total) / 100.0
+            )
             if isinstance(covered, int) and isinstance(total, int) and total
             else None
         )
