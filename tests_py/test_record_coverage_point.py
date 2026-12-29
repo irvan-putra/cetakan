@@ -270,3 +270,25 @@ def test_the_script_runs_as_a_script(
         runpy.run_path(str(SCRIPT), run_name="__main__")
     assert stop.value.code == 0
     assert "uploaded no point" in capsys.readouterr().out
+
+
+def test_the_record_is_shaped_the_way_the_format_check_wants() -> None:
+    """Prettier's JSON output is two-space indentation and one trailing newline.
+
+    The writer used to get that by shelling out to prettier, and to commit the plain form
+    when the shell-out failed; on 2026-12-29 that fallback ran in CI and the file it wrote
+    was rejected by the same run's format check. This asserts the shape directly, so the
+    writer cannot drift from the check again.
+    """
+    doc = {"started": "2026-12-27", "points": [a_point(7, "2026-12-27T01:00:00Z")]}
+    text = recorder.formatted(json.dumps(doc))
+    assert text == json.dumps(doc, indent=2) + "\n"
+    assert text.endswith("}\n")
+    assert json.loads(text) == doc
+
+
+def test_a_history_already_in_that_shape_comes_back_unchanged() -> None:
+    """The second run must not reformat what the first one wrote."""
+    doc = {"started": "2026-12-27", "points": [a_point(7, "2026-12-27T01:00:00Z")]}
+    once = recorder.formatted(json.dumps(doc))
+    assert recorder.formatted(once) == once

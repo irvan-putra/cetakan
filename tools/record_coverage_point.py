@@ -22,9 +22,7 @@ import argparse
 import base64
 import json
 import os
-import subprocess
 import sys
-import tempfile
 import urllib.error
 import urllib.request
 from typing import Any
@@ -32,34 +30,17 @@ from typing import Any
 HISTORY = "coverage-history.json"
 
 
-PRETTIER = "prettier@3.10.2"
+def formatted(text: str) -> str:
+    """The record this script commits is shaped the way the repository's own format check
+    wants it, so the next run cannot fail on a file the record step itself produced.
 
-
-def through_prettier(text: str) -> str:
-    """The record this script commits is formatted the way the repository's own format check
-    wants it, so the next run cannot fail on a file the record step itself produced. Prettier
-    is run through npx, which the runner has; if it cannot be reached the plain form is
-    committed instead of the point being lost, and the note says so.
+    Prettier's JSON output is two-space indentation and one trailing newline, so the script
+    can write that shape itself. It used to shell out to ``npx --yes prettier@3.10.2`` and
+    commit the plain form when that failed. On 2026-12-29 the fallback is what ran in CI, and
+    the file it wrote was rejected by the same run's ``prettier --check .``: a writer that
+    produces a file its own check refuses. No subprocess, no network, no fallback.
     """
-    handle, path = tempfile.mkstemp(suffix=".json")
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as fh:
-            fh.write(text)
-        subprocess.run(
-            ["npx", "--yes", PRETTIER, "--write", path],
-            check=True,
-            capture_output=True,
-            timeout=180,
-        )
-        with open(path, encoding="utf-8") as fh:
-            return fh.read()
-    except (OSError, subprocess.SubprocessError) as exc:
-        print(
-            f"record_coverage_point: prettier unavailable ({exc}); committing the plain form"
-        )
-        return text
-    finally:
-        os.unlink(path)
+    return json.dumps(json.loads(text), indent=2, ensure_ascii=False) + "\n"
 
 
 def api(method: str, url: str, token: str, body: dict[str, Any] | None = None) -> Any:
@@ -157,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     body: dict[str, Any] = {
         "message": "chore: record this run's coverage",
         "content": base64.b64encode(
-            through_prettier(json.dumps(doc, indent=2) + "\n").encode("utf-8")
+            formatted(json.dumps(doc)).encode("utf-8")
         ).decode("ascii"),
         "branch": branch,
     }
