@@ -74,7 +74,12 @@ jobs:
         run: cargo llvm-cov --locked --lcov --output-path ../lcov.info
       - name: Coverage
         working-directory: rust
-        run: cargo llvm-cov --locked --fail-under-lines 100 --summary-only
+        # Every measure llvm-cov reports, at 100. Lines alone let a region or a
+        # function fall unseen; at the run that prompted this all three were
+        # already at 100, so gating them changes nothing that was green. llvm-cov
+        # has no branch counter, so regions, functions and lines are the whole of
+        # it here (main, 2026-12-29 15:54).
+        run: cargo llvm-cov --locked --fail-under-regions 100 --fail-under-functions 100 --fail-under-lines 100 --summary-only
       # The history lives where the work does. The run id carries a -rust suffix because this
       # repository already records a JavaScript point in the same run: the appender is idempotent
       # on the run id, so a second figure under the bare id would be swallowed as a duplicate.
