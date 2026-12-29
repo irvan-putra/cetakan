@@ -454,8 +454,12 @@ Two tests, one per direction, and they belong in the template's own suite:
 
 ```js
 // the false green: a root range must not cover a real gap
-const root = { ranges: [{ startOffset: 0, endOffset: 100, count: 1 },
-                        { startOffset: 40, endOffset: 60, count: 0 }] };
+const root = {
+  ranges: [
+    { startOffset: 0, endOffset: 100, count: 1 },
+    { startOffset: 40, endOffset: 60, count: 0 },
+  ],
+};
 // merge([root]) must report one gap, at 40-60, and not a covered file
 
 // the false red: a wider zero range is credited only as far as another pass entered
