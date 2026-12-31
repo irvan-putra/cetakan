@@ -115,6 +115,10 @@ jobs:
         if: always()
         run: python3 ci/check_coverage_exclusions.py --from-c8 coverage/coverage-final.json
       - name: Keep the coverage slice
+        # always(): a js job that fails at lint never reaches this step, and the slice is the
+        # evidence the merged gate needs. A red run that keeps no report is the shape Irvan has
+        # fixed sixteen times tonight (Irvan, 28 December 2026).
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage-js
