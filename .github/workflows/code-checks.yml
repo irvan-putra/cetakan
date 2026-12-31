@@ -163,9 +163,16 @@ jobs:
           if-no-files-found: error
 
   web:
-    name: Pages, Markdown and links
+    # One job per check, like the js group: the single step ran nine checks in order, so a red run
+    # named the group and the first failure hid the eight behind it. The list is tools/check_groups.json's
+    # web group, so `npm run check` and this workflow cannot drift.
+    name: "web: ${{ matrix.check }}"
     needs: changes
     if: needs.changes.outputs.web == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [html, css, markdown, sources, titles, links, build, a11y, bombadil]
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
@@ -190,10 +197,15 @@ jobs:
         with:
           path: .tools/bin
           key: binaries-${{ runner.os }}-${{ hashFiles('tools/bootstrap.js') }}
-      - name: HTML, CSS, Markdown, titles, links, build, accessibility, bombadil
-        run: mise run web
+      # The two checks that drive the built site need it built first; in the chain the build ran
+      # before them, and in a matrix each job is its own runner with an empty site.
+      - name: Build the site these two checks read
+        if: matrix.check == 'a11y' || matrix.check == 'bombadil'
+        run: mise run build
+      - name: ${{ matrix.check }}
+        run: mise run ${{ matrix.check }}
       - name: Keep the bombadil trace when a property was violated
-        if: failure()
+        if: failure() && matrix.check == 'bombadil'
         uses: actions/upload-artifact@v4
         with:
           name: bombadil-trace
