@@ -59,7 +59,12 @@ repository refuses everywhere else, and it applies to its own coverage too.
 `ci/coverage-exclusions.json` holds the exceptions, one entry per excused range:
 
 ```json
-{"file": "site/one.js", "measure": "branch", "line": 30, "why": "why it cannot be reached"}
+{
+  "file": "site/one.js",
+  "measure": "branch",
+  "line": 30,
+  "why": "why it cannot be reached"
+}
 ```
 
 `ci/check_coverage_exclusions.py` prints every entry above the verdict and fails an entry whose
