@@ -176,6 +176,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # The recorder this job runs is Python, and it uses datetime.UTC: pinned here rather than
+      # inherited from whatever ubuntu-latest happens to ship, the way mise.toml pins every other
+      # tool in this repository.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: "3.24.5"

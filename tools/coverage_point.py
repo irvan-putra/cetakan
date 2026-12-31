@@ -27,6 +27,7 @@ import json
 import math
 import os
 import re
+import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -129,16 +130,46 @@ def load(path: str) -> History:
     return doc
 
 
-def append(doc: History, point: Point) -> bool:
-    """True when the point was added, False when that run is already recorded."""
+def measured(point: Point) -> tuple[str, str, tuple[Any, ...]]:
+    """What a point is a measurement of: the commit and tree it read, and the figures.
+
+    Not the run: the run id is what made the loop possible. A record commit started the next
+    run, whose new run id made a new point, whose commit started another run (sahut, 31
+    December 2026). A run that measured the same tree and got the same figures has nothing to
+    add, whatever started it.
+    """
+    return (
+        str(point.get("commit") or ""),
+        str(point.get("tree") or ""),
+        tuple(point.get(measure) for measure in ("statements", "branches", "functions", "lines")),
+    )
+
+
+def head_tree() -> str | None:
+    """The tree of the commit being measured, or None outside a git checkout."""
+    try:
+        done = subprocess.run(["git", "rev-parse", "HEAD^{tree}"], cwd=ROOT,
+                              capture_output=True, text=True, check=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout.strip() or None
+
+
+def append(doc: History, point: Point) -> tuple[bool, str]:
+    """(added, why not): a point is recorded once per run and once per measurement."""
     points: list[Point] = doc["points"]
     key = str(point.get("run_id"))
     for existing in points:
         if str(existing.get("run_id")) == key:
-            return False
+            return False, "this run is already recorded"
+    seen = measured(point)
+    if seen[0] or seen[1]:
+        for existing in points:
+            if measured(existing) == seen:
+                return False, "this commit, tree and these figures are already recorded"
     points.append(point)
     points.sort(key=lambda p: str(p.get("run_at") or ""))
-    return True
+    return True, ""
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -150,6 +181,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--istanbul")
     ap.add_argument("--history", default=DEFAULT)
     ap.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID"))
+    ap.add_argument("--commit", default=None, help="the commit this measurement belongs to "
+                    "(default: GITHUB_SHA)")
+    ap.add_argument("--tree", default=None, help="the tree it read (default: git rev-parse HEAD^{tree})")
     ap.add_argument("--now", default=None)
     args = ap.parse_args(argv)
 
@@ -189,7 +223,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
 
     doc = load(args.history)
-    added = append(doc, dict(run_id=run_id, run_at=now, **counts))
+    point: Point = dict(run_id=run_id, run_at=now, **counts)
+    commit = args.commit or os.environ.get("GITHUB_SHA")
+    if commit:
+        point["commit"] = commit
+    tree = args.tree or head_tree()
+    if tree:
+        point["tree"] = tree
+    added, why = append(doc, point)
     with open(args.history, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1)
         f.write("\n")
