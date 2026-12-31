@@ -58,7 +58,9 @@ repository refuses everywhere else, and it applies to its own coverage too.
 
 `ci/coverage-exclusions.json` holds the exceptions, one entry per excused range:
 
-    {"file": "site/one.js", "measure": "branch", "line": 30, "why": "why it cannot be reached"}
+```json
+{"file": "site/one.js", "measure": "branch", "line": 30, "why": "why it cannot be reached"}
+```
 
 `ci/check_coverage_exclusions.py` prints every entry above the verdict and fails an entry whose
 reason has gone - its file is not in the report, or nothing is short at its line any more - so an
@@ -73,7 +75,9 @@ to supply its own:
 - `--from-short <file>`: the normalised list anything else can write, so a pytest, cargo-llvm-cov or
   JaCoCo slice is a small writer rather than a second checker:
 
-      {"short": [{"file": "app/one.js", "measure": "branch", "line": 30}, ...]}
+  ```json
+  {"short": [{"file": "app/one.js", "measure": "branch", "line": 30}, ...]}
+  ```
 
   with measures `statement`, `branch`, `function` and `line`.
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The exclusion checker's own rules, against lists written for the case."""
+
 import json
 import pathlib
 import subprocess
@@ -21,8 +22,10 @@ def run(exclusions, short):
             [
                 sys.executable,
                 str(CHECKER),
-                "--exclusions", str(tmp / "exclusions.json"),
-                "--from-short", str(tmp / "short.json"),
+                "--exclusions",
+                str(tmp / "exclusions.json"),
+                "--from-short",
+                str(tmp / "short.json"),
             ],
             capture_output=True,
             text=True,
@@ -39,7 +42,14 @@ def check(name, fn):
 
 def an_entry_that_still_matches_is_printed_and_passes():
     code, out, err = run(
-        [{"file": "site/one.js", "measure": "branch", "line": 30, "why": "cannot be reached"}],
+        [
+            {
+                "file": "site/one.js",
+                "measure": "branch",
+                "line": 30,
+                "why": "cannot be reached",
+            }
+        ],
         [{"file": "site/one.js", "measure": "branch", "line": 30}],
     )
     assert code == 0, (out, err)
@@ -90,26 +100,50 @@ def the_c8_adapter_reads_statements_branches_and_functions():
                     }
                 },
                 "b": {"0": [0]},
-                "fnMap": {"0": {"name": "f", "decl": {"start": {"line": 12}, "end": {"line": 12}}}},
+                "fnMap": {
+                    "0": {
+                        "name": "f",
+                        "decl": {"start": {"line": 12}, "end": {"line": 12}},
+                    }
+                },
                 "f": {"0": 0},
             }
         }
         (tmp / "report.json").write_text(json.dumps(report))
         done = subprocess.run(
-            [sys.executable, str(CHECKER), "--from-c8", str(tmp / "report.json"), "--list"],
+            [
+                sys.executable,
+                str(CHECKER),
+                "--from-c8",
+                str(tmp / "report.json"),
+                "--list",
+            ],
             capture_output=True,
             text=True,
         )
         # --list only prints the entries; the adapter is exercised through a run with entries.
-        (tmp / "exclusions.json").write_text(json.dumps({"entries": [
-            {"file": str((tmp / "site" / "one.js").resolve()), "measure": "branch", "line": 9, "why": "b"},
-        ]}))
+        (tmp / "exclusions.json").write_text(
+            json.dumps(
+                {
+                    "entries": [
+                        {
+                            "file": str((tmp / "site" / "one.js").resolve()),
+                            "measure": "branch",
+                            "line": 9,
+                            "why": "b",
+                        },
+                    ]
+                }
+            )
+        )
         done = subprocess.run(
             [
                 sys.executable,
                 str(CHECKER),
-                "--exclusions", str(tmp / "exclusions.json"),
-                "--from-c8", str(tmp / "report.json"),
+                "--exclusions",
+                str(tmp / "exclusions.json"),
+                "--from-c8",
+                str(tmp / "report.json"),
             ],
             capture_output=True,
             text=True,
@@ -118,10 +152,21 @@ def the_c8_adapter_reads_statements_branches_and_functions():
         assert "excused branch" in done.stdout, done.stdout
 
 
-check("an entry that still matches is printed and passes", an_entry_that_still_matches_is_printed_and_passes)
-check("an entry whose line is covered now fails", an_entry_whose_line_is_covered_now_fails)
-check("an entry naming a file the report does not carry fails", an_entry_naming_a_file_the_report_does_not_carry_fails)
+check(
+    "an entry that still matches is printed and passes",
+    an_entry_that_still_matches_is_printed_and_passes,
+)
+check(
+    "an entry whose line is covered now fails", an_entry_whose_line_is_covered_now_fails
+)
+check(
+    "an entry naming a file the report does not carry fails",
+    an_entry_naming_a_file_the_report_does_not_carry_fails,
+)
 check("an entry with an unknown measure fails", an_entry_with_an_unknown_measure_fails)
-check("the c8 adapter reads statements, branches and functions", the_c8_adapter_reads_statements_branches_and_functions)
+check(
+    "the c8 adapter reads statements, branches and functions",
+    the_c8_adapter_reads_statements_branches_and_functions,
+)
 
 print(f"coverage exclusions: {checks} checks passed")

@@ -17,6 +17,7 @@ under c8), and `--from-short` takes the normalised list any other tool can be ta
 
 Measures are `statement`, `branch`, `function` and `line`. An entry names one of them and a line.
 """
+
 import json
 import pathlib
 import sys
@@ -44,14 +45,28 @@ def from_c8(path):
             pass
         for key, where in found.get("statementMap", {}).items():
             if found["s"][key] == 0:
-                short.append({"file": rel, "measure": "statement", "line": where["start"]["line"]})
-                short.append({"file": rel, "measure": "line", "line": where["start"]["line"]})
+                short.append(
+                    {
+                        "file": rel,
+                        "measure": "statement",
+                        "line": where["start"]["line"],
+                    }
+                )
+                short.append(
+                    {"file": rel, "measure": "line", "line": where["start"]["line"]}
+                )
         for key, where in found.get("branchMap", {}).items():
             for index, count in enumerate(found["b"][key]):
                 if count:
                     continue
-                at = where["locations"][index] if index < len(where.get("locations", [])) else where["loc"]
-                short.append({"file": rel, "measure": "branch", "line": at["start"]["line"]})
+                at = (
+                    where["locations"][index]
+                    if index < len(where.get("locations", []))
+                    else where["loc"]
+                )
+                short.append(
+                    {"file": rel, "measure": "branch", "line": at["start"]["line"]}
+                )
         for key, count in found.get("f", {}).items():
             if count == 0:
                 fn = found["fnMap"][key]["decl"]["start"]["line"]
@@ -101,7 +116,9 @@ def main(argv):
 
     if "--list" in argv:
         for entry in entries:
-            print(f"coverage exclusions: {entry['measure']} {entry['file']} line {entry['line']}: {entry['why']}")
+            print(
+                f"coverage exclusions: {entry['measure']} {entry['file']} line {entry['line']}: {entry['why']}"
+            )
         print(f"coverage exclusions: {len(entries)} entr(y/ies) in {path}")
         return 0
 
@@ -124,7 +141,10 @@ def main(argv):
                 f"coverage exclusions: stale entry {entry['file']} line {entry['line']}: {why}",
                 file=sys.stderr,
             )
-        print(f"coverage exclusions: take it out of {path}; an exclusion cannot outlive its reason", file=sys.stderr)
+        print(
+            f"coverage exclusions: take it out of {path}; an exclusion cannot outlive its reason",
+            file=sys.stderr,
+        )
         return 1
     print(f"coverage exclusions: {len(entries)} entr(y/ies) printed, none stale")
     return 0
