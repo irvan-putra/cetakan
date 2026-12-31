@@ -271,9 +271,15 @@ jobs:
             --history coverage-point/point.json
 
   yaml:
-    name: YAML and workflows
+    # yamllint and actionlint were one step, so a red run said "YAML and workflows" and the reader
+    # had to open the log to learn which tool failed. They are two jobs now, named for their tool.
+    name: "yaml: ${{ matrix.check }}"
     needs: changes
     if: needs.changes.outputs.yaml == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [yaml-lint, actionlint]
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
@@ -284,8 +290,8 @@ jobs:
           install: false
       - name: Install what mise.lock pins
         run: mise install --locked
-      - name: yamllint and actionlint
-        run: mise run yaml
+      - name: ${{ matrix.check }}
+        run: mise run ${{ matrix.check }}
 
   secrets:
     name: Secret scan

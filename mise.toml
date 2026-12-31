@@ -62,7 +62,17 @@ run = "sh tools/have_files.sh '*.html' '*.css' && stylelint $(git ls-files '*.ht
 run = "sh tools/have_files.sh '*.md' && markdownlint-cli2 $(git ls-files '*.md')"
 
 [tasks.yaml]
+# Both halves, in the order a person reads them. Each has its own task below, so CI can run them
+# as separate jobs and a failure names the tool rather than "YAML and workflows".
 run = "sh tools/run.sh sh -c 'sh tools/have_files.sh \"*.yml\" \"*.yaml\" && yamllint $(git ls-files \"*.yml\" \"*.yaml\") && actionlint .github/workflows/*.yml'"
+
+[tasks.yaml-lint]
+description = "yamllint over every tracked .yml and .yaml"
+run = "sh tools/run.sh sh -c 'sh tools/have_files.sh \"*.yml\" \"*.yaml\" && yamllint $(git ls-files \"*.yml\" \"*.yaml\")'"
+
+[tasks.actionlint]
+description = "actionlint over every workflow"
+run = "actionlint .github/workflows/*.yml"
 
 [tasks.sources]
 description = "SOURCES.md: every entry has its date, link, what it is and where it is used"
