@@ -315,6 +315,19 @@ jobs:
           python3 tools/coverage_point.py \
             --istanbul coverage/coverage-summary.json --run-id "${GITHUB_RUN_ID}-js" \
             --history coverage-point/point.json
+      - name: Upload this run's point for the recorder
+        # The point is written in this job, so it leaves from this job. The step used to sit in
+        # the last job, which is a different runner with an empty workspace: it never had the
+        # file, its if-no-files-found: ignore hid that, and the recorder was asked for an
+        # artifact no run carried. That is why the Java and Kotlin points were missing from the
+        # history for so long (#31), and the js point after them.
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-point-js
+          path: coverage-point/point.json
+          if-no-files-found: ignore
+          retention-days: 7
 
   checks:
     name: Every group
@@ -350,11 +363,3 @@ jobs:
         run: |
           npm ci
           mise run links:web
-      - name: Upload this run's point for the recorder
-        if: always() && github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
-        with:
-          name: coverage-point
-          path: coverage-point/point.json
-          if-no-files-found: ignore
-          retention-days: 7
