@@ -108,6 +108,12 @@ jobs:
       - name: The coverage run, whatever the checks did
         if: always()
         run: mise run coverage
+      - name: The exclusion checker's own rules
+        if: always()
+        run: python3 ci/test_coverage_exclusions.py
+      - name: Print every excused range, and fail one whose reason has gone
+        if: always()
+        run: python3 ci/check_coverage_exclusions.py --from-c8 coverage/coverage-final.json
       - name: Keep the coverage slice
         uses: actions/upload-artifact@v4
         with:

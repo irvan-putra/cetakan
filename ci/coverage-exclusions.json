@@ -1,0 +1,4 @@
+{
+  "why_this_file": "Ranges a green run cannot credit, each with the reason it cannot. ci/check_coverage_exclusions.py prints every entry above the verdict and fails an entry whose reason has gone: its file is not in the report, or nothing is short at its line any more. An exclusion that cannot outlive its reason is the only kind worth having. The shape is copied from sahut, where it was written for c8 and proved twice.",
+  "entries": []
+}
