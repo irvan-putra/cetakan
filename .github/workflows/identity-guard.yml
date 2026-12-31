@@ -101,6 +101,15 @@ jobs:
           if [ -z "${BEFORE:-}" ] || [ "${BEFORE}" = "0000000000000000000000000000000000000000" ]; then
             revs=$(git rev-parse HEAD)
             range="the pushed commit alone"
+          elif ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            # The push named a parent this clone does not have. The clone is full (fetch-depth: 0),
+            # so that commit is no longer on the branch: re-authoring and rebasing are standing
+            # policy here, and another push can land between the run starting and this step
+            # reading. There is no range to read, so read the commit being pushed, alone, and say
+            # so: the pushed commit is still checked, and nothing looks checked that was not.
+            echo "identity guard: $BEFORE is not in this clone, so the range it names cannot be read; reading the pushed commit alone"
+            revs=$(git rev-parse HEAD)
+            range="the pushed commit alone"
           elif git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
             revs=$(git rev-list "${BEFORE}..HEAD")
             range="${BEFORE}..HEAD"
