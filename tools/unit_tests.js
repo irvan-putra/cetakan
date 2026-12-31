@@ -2918,3 +2918,206 @@ t(
     }
   },
 );
+
+// --- the coverage ratchet: the gate holds the best number recorded, not a picked threshold ---
+
+const ratchet = require("./coverage_ratchet.mjs");
+
+t("the ratchet's floor is the best each measure has recorded", () => {
+  assert.deepStrictEqual(ratchet.MEASURES, [
+    "statements",
+    "branches",
+    "functions",
+    "lines",
+  ]);
+  assert.deepStrictEqual(
+    ratchet.floorOf({
+      points: [
+        { statements: 90, branches: 80, functions: 70, lines: 90 },
+        { statements: 95, branches: null, functions: 60, lines: 95 },
+      ],
+    }),
+    { statements: 95, branches: 80, functions: 70, lines: 95 },
+  );
+  assert.deepStrictEqual(ratchet.floorOf(null), {
+    statements: null,
+    branches: null,
+    functions: null,
+    lines: null,
+  });
+});
+
+t("a run below its floor falls short and a run at it does not", () => {
+  const summary = (/** @type {number} */ pct) => ({
+    total: {
+      statements: { pct },
+      branches: { pct },
+      functions: { pct },
+      lines: { pct },
+    },
+  });
+  assert.deepStrictEqual(ratchet.currentOf(summary(97)), {
+    statements: 97,
+    branches: 97,
+    functions: 97,
+    lines: 97,
+  });
+  assert.deepStrictEqual(ratchet.currentOf(null), {
+    statements: null,
+    branches: null,
+    functions: null,
+    lines: null,
+  });
+  const floor = { statements: 95, branches: 95, functions: 95, lines: 95 };
+  assert.deepStrictEqual(
+    ratchet.shortfalls(ratchet.currentOf(summary(95)), floor),
+    [],
+  );
+  assert.deepStrictEqual(
+    ratchet.shortfalls(ratchet.currentOf(summary(96)), floor),
+    [],
+  );
+  assert.deepStrictEqual(
+    ratchet.shortfalls(ratchet.currentOf(summary(94)), floor),
+    [
+      { measure: "statements", current: 94, floor: 95 },
+      { measure: "branches", current: 94, floor: 95 },
+      { measure: "functions", current: 94, floor: 95 },
+      { measure: "lines", current: 94, floor: 95 },
+    ],
+  );
+});
+
+t("the ratchet says which case it is and exits on it", () => {
+  /** @type {string[]} */
+  const lines = [];
+  const io = (/** @type {any} */ summary, /** @type {any} */ history) => ({
+    /** @param {string} file */
+    read: (file) => (file.endsWith("history.json") ? history : summary),
+    /** @param {string} line */
+    out: (line) => lines.push(line),
+  });
+  const full = {
+    total: {
+      statements: { pct: 100 },
+      branches: { pct: 100 },
+      functions: { pct: 100 },
+      lines: { pct: 100 },
+    },
+  };
+  const history = {
+    points: [{ statements: 100, branches: 100, functions: 100, lines: 100 }],
+  };
+  // No history: the first number is recorded and the run passes.
+  assert.strictEqual(ratchet.main([], io(full, null)), 0);
+  assert.match(lines.join("\n"), /first number recorded here/);
+  // At the floor.
+  lines.length = 0;
+  assert.strictEqual(ratchet.main([], io(full, history)), 0);
+  assert.match(lines.join("\n"), /every measure is at or above its floor/);
+  // Below the floor, naming the measure.
+  lines.length = 0;
+  const lower = {
+    total: {
+      statements: { pct: 90 },
+      branches: { pct: 90 },
+      functions: { pct: 90 },
+      lines: { pct: 90 },
+    },
+  };
+  assert.strictEqual(
+    ratchet.main(
+      ["--summary", "s.json", "--history", "history.json"],
+      io(lower, history),
+    ),
+    1,
+  );
+  assert.match(
+    lines.join("\n"),
+    /statements fell to 90%, below the 100% already recorded here/,
+  );
+  // Nothing measured is a failure rather than a pass.
+  lines.length = 0;
+  assert.strictEqual(ratchet.main([], io(null, history)), 1);
+  assert.match(lines.join("\n"), /no summary was written/);
+});
+
+t("the ratchet runs as a script and exits on what it found", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ratchet-"));
+  try {
+    const summary = path.join(dir, "coverage-summary.json");
+    const history = path.join(dir, "coverage-history.json");
+    const full = {
+      total: {
+        statements: { pct: 100 },
+        branches: { pct: 100 },
+        functions: { pct: 100 },
+        lines: { pct: 100 },
+      },
+    };
+    fs.writeFileSync(summary, JSON.stringify(full));
+    fs.writeFileSync(
+      history,
+      JSON.stringify({
+        points: [
+          { statements: 100, branches: 100, functions: 100, lines: 100 },
+        ],
+      }),
+    );
+    const at = spawnSync(
+      process.execPath,
+      [
+        path.join(__dirname, "coverage_ratchet.mjs"),
+        "--summary",
+        summary,
+        "--history",
+        history,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.strictEqual(at.status, 0, at.stdout + at.stderr);
+    assert.match(at.stdout, /every measure is at or above its floor/);
+    // A file that is not there is a failure, not a pass.
+    const missing = spawnSync(
+      process.execPath,
+      [
+        path.join(__dirname, "coverage_ratchet.mjs"),
+        "--summary",
+        path.join(dir, "nope.json"),
+      ],
+      { encoding: "utf8" },
+    );
+    assert.strictEqual(missing.status, 1);
+    assert.match(missing.stdout, /no summary was written/);
+    // Below the floor fails too, and names the measure.
+    fs.writeFileSync(
+      summary,
+      JSON.stringify({
+        total: {
+          statements: { pct: 90 },
+          branches: { pct: 90 },
+          functions: { pct: 90 },
+          lines: { pct: 90 },
+        },
+      }),
+    );
+    const lower = spawnSync(
+      process.execPath,
+      [
+        path.join(__dirname, "coverage_ratchet.mjs"),
+        "--summary",
+        summary,
+        "--history",
+        history,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.strictEqual(lower.status, 1);
+    assert.match(
+      lower.stdout,
+      /lines fell to 90%, below the 100% already recorded here/,
+    );
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
