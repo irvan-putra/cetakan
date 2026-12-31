@@ -356,6 +356,20 @@
       "lines": 100.0,
       "lines_covered": 5736,
       "lines_total": 5736
+    },
+    {
+      "run_id": "53022290093-flutter",
+      "run_at": "2026-12-31T19:06:15Z",
+      "statements": 66.66,
+      "statements_covered": 2,
+      "statements_total": 3,
+      "branches": null,
+      "functions": null,
+      "lines": 66.66,
+      "lines_covered": 2,
+      "lines_total": 3,
+      "commit": "123b9390848fdb91ea299b0312a3f2fd0aaaf491",
+      "tree": "8e0e970cca3983b9df0bdfd06b97054d90d407f1"
     }
   ]
 }
