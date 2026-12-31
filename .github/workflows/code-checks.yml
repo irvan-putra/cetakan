@@ -330,6 +330,13 @@ jobs:
         # in a detached checkout, so there is nothing to push to.
         if: always() && github.event_name != 'pull_request'
         run: |
+          # A push no group measured has no temp coverage for c8 to read, and `c8 report` then
+          # prints its help and exits one: the same nothing-measured case the gate above now
+          # passes, failing one step later. Nothing to record is not a failure.
+          if [ -z "$(ls -A coverage/tmp 2>/dev/null)" ]; then
+            echo "no group measured anything in this push, so there is no report to record"
+            exit 0
+          fi
           npx c8 report --reporter=json-summary
           test -f coverage/coverage-summary.json || { echo "no istanbul summary found, so nothing was recorded"; exit 0; }
           # The Python job records into the same file, so a plain push here can lose.
