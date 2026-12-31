@@ -24,11 +24,11 @@ entry before the merge would have done.
 ## Before your first commit in a fresh clone
 
 A machine can carry a default identity that is nobody: on 31 December 2026 the
-box these commits are made on had `/etc/gitconfig` set to
-`Instinct Agent <agent@instinct.com>`, and every commit that did not name an
-identity of its own was written under it. The commit looked right - the author
-was the maintainer - and the committer was a placeholder, which the push guard
-refuses and patuh counts.
+box these commits are made on had a system-wide git config that supplied the
+agent's own identity, and every commit that did not name an identity of its own
+was written under it. The commit looked right - the author was the maintainer -
+and the committer was a placeholder, which the push guard refuses and patuh
+counts.
 
 So the first two commands after a clone are these, and they go before anything
 else:
