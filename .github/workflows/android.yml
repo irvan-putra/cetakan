@@ -78,9 +78,21 @@ jobs:
         if: always() && github.event_name != 'pull_request'
         run: |
           xml=android/java/app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
-          test -f "$xml" || { echo "no jacoco report was produced, so nothing was recorded"; exit 0; }
+          test -f "$xml" || { echo "no jacoco report was produced, so nothing was recorded" >&2; exit 1; }
           mkdir -p coverage-point
           python3 tools/coverage_point.py --jacoco "$xml" --run-id "${GITHUB_RUN_ID}-java" --history coverage-point/point.json
+      - name: Upload this run's point for the recorder
+        # A point is only recorded if it leaves the runner. This job wrote one and uploaded
+        # nothing, so the Java and Kotlin slices were the two entries in the history that said
+        # they recorded and never did. The name carries the language because artifact names are
+        # unique within a run, and the recorder downloads all of them.
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-point-java
+          path: coverage-point/point.json
+          if-no-files-found: error
+          retention-days: 7
       # Log output, not a gate: the checks are the step above, and `|| true` keeps a
       # missing report file from turning this into a second, confusing failure.
       - name: Log the reports when something fails (log output, not a gate)
@@ -130,9 +142,21 @@ jobs:
         if: always() && github.event_name != 'pull_request'
         run: |
           xml=android/kotlin/app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
-          test -f "$xml" || { echo "no jacoco report was produced, so nothing was recorded"; exit 0; }
+          test -f "$xml" || { echo "no jacoco report was produced, so nothing was recorded" >&2; exit 1; }
           mkdir -p coverage-point
           python3 tools/coverage_point.py --jacoco "$xml" --run-id "${GITHUB_RUN_ID}-kotlin" --history coverage-point/point.json
+      - name: Upload this run's point for the recorder
+        # A point is only recorded if it leaves the runner. This job wrote one and uploaded
+        # nothing, so the Java and Kotlin slices were the two entries in the history that said
+        # they recorded and never did. The name carries the language because artifact names are
+        # unique within a run, and the recorder downloads all of them.
+        if: always() && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-point-kotlin
+          path: coverage-point/point.json
+          if-no-files-found: error
+          retention-days: 7
       # Log output, not a gate: same as the Java job above.
       - name: Log the reports when something fails (log output, not a gate)
         if: failure()
@@ -204,7 +228,7 @@ jobs:
         if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: coverage-point
+          name: coverage-point-flutter
           path: coverage-point/point.json
-          if-no-files-found: ignore
+          if-no-files-found: error
           retention-days: 7

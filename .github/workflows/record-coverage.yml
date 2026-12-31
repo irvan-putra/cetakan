@@ -31,15 +31,28 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}
-      - name: This run's point, from the coverage run's artifact
-        continue-on-error: true
+      # Every point the run uploaded, not one fixed name: a run now carries one artifact per
+      # slice, and downloading a single name is what left the two Gradle slices out of the
+      # history while their jobs reported that they had recorded. No continue-on-error: a run
+      # that uploaded nothing has nothing to record, and saying so is the point of this job.
+      - name: This run's points, from the coverage run's artifacts
         uses: actions/download-artifact@v4
         with:
-          name: coverage-point
+          pattern: coverage-point*
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: point
-      - name: Write it into the history, that file alone
+      - name: Write them into the history, that file alone
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 tools/record_coverage_point.py --point point/point.json
+        run: |
+          set -e
+          files=$(ls point/*/point.json 2>/dev/null || true)
+          if [ -z "$files" ]; then
+            echo "this run uploaded no coverage point, so nothing was recorded" >&2
+            exit 1
+          fi
+          for f in $files; do
+            echo "recording $f"
+            python3 tools/record_coverage_point.py --point "$f"
+          done
