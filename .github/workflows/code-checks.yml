@@ -261,7 +261,9 @@ jobs:
 
   coverage:
     name: Coverage, merged
-    needs: js
+    # changes as well as js: the merge has to know whether a group was skipped or whether one ran
+    # and left nothing, and only the change map can tell it.
+    needs: [changes, js]
     # The figure this job records is the only place a red JavaScript run's coverage lands: the
     # js job keeps its slice and records nothing itself. Gating the merge on js succeeding threw
     # that measurement away exactly when it mattered (Irvan, 28 December 2026: a red run should
@@ -297,7 +299,25 @@ jobs:
           path: coverage/tmp
           merge-multiple: true
       - name: One report, one gate
-        run: npx c8 report --reporter=text
+        # A push that touches nothing measured leaves every group skipped, so nothing is
+        # downloaded and c8 reads an empty directory: it reports 0% against the 100% thresholds
+        # and fails. That is not a shortfall, it is a run that measured nothing, and it turned
+        # every docs-only push red (#33). Where a group did run, a missing slice is still a
+        # failure - that is the difference this branch draws.
+        run: |
+          set -eu
+          if [ -z "$(ls -A coverage/tmp 2>/dev/null)" ]; then
+            measured=""
+            if [ "${{ needs.changes.outputs.js }}" = "true" ]; then measured="$measured js"; fi
+            if [ "${{ needs.changes.outputs.python }}" = "true" ]; then measured="$measured python"; fi
+            if [ -n "$measured" ]; then
+              echo "a group that should have measured this push left no slice:$measured" >&2
+              exit 1
+            fi
+            echo "no group measured anything in this push, so there is no report to gate"
+            exit 0
+          fi
+          npx c8 report --reporter=text
       - name: Record this run's coverage in the repository
         # The history lives where the work does: each repository with a gate writes its own
         # point in its own run, and patuh reads those public files. One point per run, keyed on
