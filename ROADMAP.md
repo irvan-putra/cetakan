@@ -45,3 +45,4 @@ renumber the rest and point the wrong number at the wrong issue.
 - [#13 Coverage: the tests are measured too, so the exclude is gone](https://github.com/irvan-putra/cetakan/issues/13)
 - [#14 Drive the built site with bombadil, and fail a build that produced nothing](https://github.com/irvan-putra/cetakan/issues/14)
 - [#15 Measure what the template page's script runs in a browser](https://github.com/irvan-putra/cetakan/issues/15)
+- Android checks: each demo app's own code under a 100% coverage gate — [#12](https://github.com/irvan-putra/cetakan/issues/12)
