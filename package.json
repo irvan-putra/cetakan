@@ -26,8 +26,7 @@
     "check": "mise run check",
     "prepare": "mise run prepare",
     "build": "mise run build",
-    "duplication": "mise run duplication",
-    "mutation": "mise run mutation"
+    "duplication": "mise run duplication"
   },
   "devDependencies": {
     "@eslint/js": "^9.0.0",

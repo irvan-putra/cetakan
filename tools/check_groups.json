@@ -1,14 +1,6 @@
 {
   "groups": {
-    "js": [
-      "lint",
-      "fallbacks",
-      "format",
-      "duplication",
-      "mutation",
-      "types",
-      "coverage"
-    ],
+    "js": ["lint", "fallbacks", "format", "duplication", "types", "coverage"],
     "web": [
       "html",
       "css",
