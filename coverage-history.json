@@ -108,6 +108,18 @@
       "lines": 66.66,
       "lines_covered": 2,
       "lines_total": 3
+    },
+    {
+      "run_id": "52946808866-flutter",
+      "run_at": "2026-12-31T10:36:10Z",
+      "statements": 66.66,
+      "statements_covered": 2,
+      "statements_total": 3,
+      "branches": null,
+      "functions": null,
+      "lines": 66.66,
+      "lines_covered": 2,
+      "lines_total": 3
     }
   ]
 }
