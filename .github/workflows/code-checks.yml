@@ -183,6 +183,21 @@ jobs:
       - name: pytest under coverage, whatever ruff and pyright said
         if: always()
         run: mise run pytest
+      - name: The python slice's exceptions, printed rather than commented
+        # coverage.py has no way to excuse a range except a comment in the source, which the
+        # reader of the figure never sees. The adapter turns its report into the short list the
+        # checker reads, and the checker prints every entry above its verdict and fails one whose
+        # reason has gone. It runs on every run rather than only where the point is recorded, so a
+        # pull request sees it too.
+        if: always()
+        run: |
+          sh tools/run.sh coverage json -o coverage.json \
+            || { echo "coverage could not write its json, so no exclusion can be judged"; exit 1; }
+          python3 ci/short_from_coverage_json.py coverage.json --out short-python.json
+          python3 ci/check_coverage_exclusions.py --from-short short-python.json
+      - name: The coverage.py adapter's own rules
+        if: always()
+        run: python3 ci/test_short_from_coverage_json.py
       - name: Record this run's coverage in the repository
         # The python half of this repository's coverage, recorded beside the JavaScript half:
         # one run holds both jobs, so each appender carries its own run id suffix and neither
