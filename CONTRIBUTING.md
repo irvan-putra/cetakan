@@ -21,6 +21,41 @@ in its own follow-up commit, so the next push is green. That is the backstop, no
 the normal path: it works, and it costs a red run and a two-commit trail where one
 entry before the merge would have done.
 
+## Before your first commit in a fresh clone
+
+A machine can carry a default identity that is nobody: on 31 December 2026 the
+box these commits are made on had `/etc/gitconfig` set to
+`Instinct Agent <agent@instinct.com>`, and every commit that did not name an
+identity of its own was written under it. The commit looked right - the author
+was the maintainer - and the committer was a placeholder, which the push guard
+refuses and patuh counts.
+
+So the first two commands after a clone are these, and they go before anything
+else:
+
+```sh
+git config user.name irvan-putra
+git config user.email irvan.putra@gmail.com
+```
+
+That setting is read by every command that creates or recreates a commit -
+`commit`, `pull --rebase`, `rebase`, `cherry-pick`, `amend` - which is why it
+belongs in the clone rather than in the one command that happens to write the
+commit. Naming the identity on the command with `git -c user.name=...` is not
+enough on its own: a rebase after a rejected push re-creates the commit and takes
+the identity from the configuration, not from the command that ran before it.
+
+Read both fields back before pushing, after any rebase rather than before it:
+
+```sh
+git log -1 --format='%an <%ae> | %cn <%ce>'
+```
+
+This repository is the template the others are made from, so the note lives
+here first; the push guard in `ci/push.sh` is what refuses a commit that carries
+the wrong committer, which is why the mistake is caught even when the two
+commands above are forgotten.
+
 <!-- patuh:conventions begin -->
 
 ## Conventions every commit and issue here follows
