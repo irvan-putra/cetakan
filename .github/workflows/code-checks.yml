@@ -73,7 +73,50 @@ jobs:
           fi
 
   js:
-    name: JavaScript
+    # One job per check, not one chain. The chain ran lint, fallbacks, format, duplication, types
+    # and coverage in a single step, so a red run named the group and nothing else - and a lint
+    # failure upstream meant the later checks never ran at all. The list is the same one
+    # tools/check_groups.json holds, so the local `npm run check` and this job cannot drift.
+    name: "js: ${{ matrix.check }}"
+    needs: changes
+    if: needs.changes.outputs.js == 'true'
+    strategy:
+      # Every check reports, even when an earlier one failed: the point of the split is to see
+      # all of them in one run.
+      fail-fast: false
+      matrix:
+        check: [lint, fallbacks, format, duplication, types]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v6
+      - name: Install the pinned toolchain
+        uses: jdx/mise-action@v2
+        with:
+          install: false
+      - name: Install what mise.lock pins
+        run: mise install --locked
+      - name: Restore the npm cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Restore node_modules
+        id: modules
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: modules-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - name: Install dev tools
+        if: steps.modules.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: ${{ matrix.check }}
+        run: mise run ${{ matrix.check }}
+
+  js_coverage:
+    name: "js: coverage"
+    # Its own job: the measurement has to happen whatever the other checks said, and its slice is
+    # the evidence the merged gate needs.
     needs: changes
     if: needs.changes.outputs.js == 'true'
     runs-on: ubuntu-latest
@@ -100,13 +143,7 @@ jobs:
       - name: Install dev tools
         if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
-      - name: Lint, fallbacks, format, types, coverage
-        run: mise run js
-      # The group runs lint, fallbacks, format, types and coverage in one chain, so a lint failure
-      # upstream meant no coverage data and nothing to record. The coverage runs on its own too,
-      # whatever the chain said.
-      - name: The coverage run, whatever the checks did
-        if: always()
+      - name: The coverage run
         run: mise run coverage
       - name: The exclusion checker's own rules
         if: always()
@@ -115,7 +152,7 @@ jobs:
         if: always()
         run: python3 ci/check_coverage_exclusions.py --from-c8 coverage/coverage-final.json
       - name: Keep the coverage slice
-        # always(): a js job that fails at lint never reaches this step, and the slice is the
+        # always(): a coverage run that fails still measured what it measured, and the slice is the
         # evidence the merged gate needs. A red run that keeps no report is the shape Irvan has
         # fixed sixteen times tonight (Irvan, 28 December 2026).
         if: always()
@@ -267,7 +304,7 @@ jobs:
     name: Coverage, merged
     # changes as well as js: the merge has to know whether a group was skipped or whether one ran
     # and left nothing, and only the change map can tell it.
-    needs: [changes, js]
+    needs: [changes, js, js_coverage]
     # The figure this job records is the only place a red JavaScript run's coverage lands: the
     # js job keeps its slice and records nothing itself. Gating the merge on js succeeding threw
     # that measurement away exactly when it mattered (Irvan, 28 December 2026: a red run should
@@ -362,7 +399,7 @@ jobs:
 
   checks:
     name: Every group
-    needs: [changes, js, web, python, yaml, secrets, coverage]
+    needs: [changes, js, js_coverage, web, python, yaml, secrets, coverage]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -373,6 +410,7 @@ jobs:
           for pair in \
             "changes=${{ needs.changes.result }}" \
             "js=${{ needs.js.result }}" \
+            "js_coverage=${{ needs.js_coverage.result }}" \
             "web=${{ needs.web.result }}" \
             "python=${{ needs.python.result }}" \
             "yaml=${{ needs.yaml.result }}" \
