@@ -56,6 +56,19 @@ jobs:
       - name: The JaCoCo report, whatever the tests did
         if: always()
         run: gradle -p android/java :app:jacocoTestReport -x testDebugUnitTest
+      - name: The JaCoCo adapter's own rules
+        if: always()
+        run: python3 ci/test_short_from_jacoco.py
+      - name: The java slice's exceptions, printed rather than commented
+        # JaCoCo excuses nothing without a comment in the source, and the reader of the figure never
+        # sees that comment. The adapter turns the report into the short list the checker reads; the
+        # checker prints every entry above its verdict and fails one whose reason has gone. It runs on
+        # the report written above, so a red gate still prints its exceptions.
+        if: always()
+        run: |
+          xml=android/java/app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
+          python3 ci/short_from_jacoco.py "$xml" --out short-java.json
+          python3 ci/check_coverage_exclusions.py --from-short short-java.json
       - name: Coverage gate
         if: always()
         run: gradle -p android/java :app:jacocoTestCoverageVerification -x testDebugUnitTest
@@ -98,6 +111,16 @@ jobs:
       - name: The JaCoCo report, whatever the tests did
         if: always()
         run: gradle -p android/kotlin :app:jacocoTestReport -x testDebugUnitTest
+      - name: The kotlin slice's exceptions, printed rather than commented
+        # JaCoCo excuses nothing without a comment in the source, and the reader of the figure never
+        # sees that comment. The adapter turns the report into the short list the checker reads; the
+        # checker prints every entry above its verdict and fails one whose reason has gone. It runs on
+        # the report written above, so a red gate still prints its exceptions.
+        if: always()
+        run: |
+          xml=android/kotlin/app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
+          python3 ci/short_from_jacoco.py "$xml" --out short-kotlin.json
+          python3 ci/check_coverage_exclusions.py --from-short short-kotlin.json
       - name: Coverage gate
         if: always()
         run: gradle -p android/kotlin :app:jacocoTestCoverageVerification -x testDebugUnitTest
@@ -151,7 +174,25 @@ jobs:
         run: flutter analyze
       - name: Test
         working-directory: android/flutter
-        run: flutter test
+        # --coverage because the lcov it writes is the only report this job produces, and without
+        # it the artifact uploaded at the end of the job was a coverage point nothing wrote: the
+        # upload says if-no-files-found: ignore, so a missing point read as a point with no news.
+        run: flutter test --coverage
+      - name: The flutter slice's exceptions, printed rather than commented
+        working-directory: android/flutter
+        # The same adapter the rust slice uses, because flutter's coverage output is lcov too. It
+        # runs on every run rather than only where the point is recorded, so a pull request sees it.
+        if: always()
+        run: |
+          python3 ../../ci/short_from_lcov.py coverage/lcov.info --out short-flutter.json
+          python3 ../../ci/check_coverage_exclusions.py --from-short short-flutter.json
+      - name: Record this run's coverage in the repository
+        # The Flutter half, written the way the two Gradle halves are: measured here, never typed.
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          mkdir -p coverage-point
+          python3 ci/coverage_point.py --lcov android/flutter/coverage/lcov.info \
+            --run-id "${GITHUB_RUN_ID}-flutter" --history coverage-point/point.json
       - name: Build the debug APK
         working-directory: android/flutter
         run: flutter build apk --debug
