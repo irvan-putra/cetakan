@@ -244,6 +244,22 @@
       "lines": 100.0,
       "lines_covered": 5736,
       "lines_total": 5736
+    },
+    {
+      "run_id": "52991803597-js",
+      "run_at": "2026-12-31T15:36:50Z",
+      "statements": 100.0,
+      "statements_covered": 5736,
+      "statements_total": 5736,
+      "branches": 100.0,
+      "branches_covered": 936,
+      "branches_total": 936,
+      "functions": 100.0,
+      "functions_covered": 227,
+      "functions_total": 227,
+      "lines": 100.0,
+      "lines_covered": 5736,
+      "lines_total": 5736
     }
   ]
 }
