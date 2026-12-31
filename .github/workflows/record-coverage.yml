@@ -45,12 +45,22 @@ jobs:
       - name: Write them into the history, that file alone
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TRIGGERING_WORKFLOW: ${{ github.event.workflow_run.name }}
         run: |
           set -e
           files=$(ls point/*/point.json 2>/dev/null || true)
           if [ -z "$files" ]; then
-            echo "this run uploaded no coverage point, so nothing was recorded" >&2
-            exit 1
+            # A run that measured nothing uploads nothing, and that is not always a fault.
+            # Code checks skips its coverage group when its inputs did not change, and says so
+            # in its own log; Android builds always writes three points, one per slice, each
+            # with `if: always()`, so a missing one there is a point that went astray.
+            echo "this run uploaded no coverage point"
+            if [ "$TRIGGERING_WORKFLOW" = "Android builds" ]; then
+              echo "an Android run measures all three slices, so a missing point is a fault" >&2
+              exit 1
+            fi
+            echo "Code checks may skip its coverage group when its inputs did not change, so nothing was measured and nothing is wrong"
+            exit 0
           fi
           for f in $files; do
             echo "recording $f"
