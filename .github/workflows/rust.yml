@@ -72,6 +72,18 @@ jobs:
       - name: Coverage report
         working-directory: rust
         run: cargo llvm-cov --locked --lcov --output-path ../lcov.info
+      - name: The rust slice's exceptions, printed rather than commented
+        # llvm-cov has no way to excuse a range except a comment in the source, which the reader of
+        # the figure never sees. The adapter turns the lcov report into the short list the checker
+        # reads; the checker prints every entry above its verdict and fails one whose reason has
+        # gone. It runs on the report written above, so a red gate still prints its exceptions.
+        if: always()
+        run: |
+          python3 ci/short_from_lcov.py lcov.info --out short-rust.json
+          python3 ci/check_coverage_exclusions.py --from-short short-rust.json
+      - name: The lcov adapter's own rules
+        if: always()
+        run: python3 ci/test_short_from_lcov.py
       - name: Coverage
         working-directory: rust
         # Every measure llvm-cov reports, at 100. Lines alone let a region or a
