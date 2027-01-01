@@ -552,6 +552,20 @@
       "tree": "071c3dab82aca0bce507816fec18ad925dae756c"
     },
     {
+      "run_id": "53078748625-flutter",
+      "run_at": "2027-01-01T02:55:37Z",
+      "statements": 66.66,
+      "statements_covered": 2,
+      "statements_total": 3,
+      "branches": null,
+      "functions": null,
+      "lines": 66.66,
+      "lines_covered": 2,
+      "lines_total": 3,
+      "commit": "a1c99bb48678528f477f854cb6b4e64698597570",
+      "tree": "6fadb497bb53b5285856941a36dfefebb6eeeb2d"
+    },
+    {
       "run_id": "53078748592-js",
       "run_at": "2027-01-01T02:56:13Z",
       "statements": 100.0,
