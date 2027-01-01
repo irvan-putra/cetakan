@@ -69,6 +69,17 @@ jobs:
           xml=android/java/app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
           python3 ci/short_from_jacoco.py "$xml" --out short-java.json
           python3 ci/check_coverage_exclusions.py --from-short short-java.json
+      - name: The coverage data the gate will verify
+        # JaCoCo skips jacocoTestCoverageVerification when there is no execution data, and a
+        # skipped task exits 0: the gate then reports a pass having measured nothing (run
+        # 53077577762, 1 January 2027, "Task :app:jacocoTestCoverageVerification SKIPPED" and
+        # BUILD SUCCESSFUL). So the data is asserted here, where a missing file is a failure
+        # with a sentence rather than a green step.
+        if: always()
+        run: |
+          exec_file=android/java/app/build/outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec
+          test -f "$exec_file" || { echo "no coverage data at $exec_file, so the gate below would verify nothing" >&2; exit 1; }
+          echo "coverage data: $exec_file ($(wc -c < "$exec_file") bytes)"
       - name: Coverage gate
         if: always()
         run: gradle -p android/java :app:jacocoTestCoverageVerification -x testDebugUnitTest
@@ -133,6 +144,14 @@ jobs:
           xml=android/kotlin/app/build/reports/jacoco/jacocoTestReport/jacocoTestReport.xml
           python3 ci/short_from_jacoco.py "$xml" --out short-kotlin.json
           python3 ci/check_coverage_exclusions.py --from-short short-kotlin.json
+      - name: The coverage data the gate will verify
+        # Same assertion as the Java job: a verification with no execution data is SKIPPED and
+        # exits 0, which reads as a pass (1 January 2027).
+        if: always()
+        run: |
+          exec_file=android/kotlin/app/build/outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec
+          test -f "$exec_file" || { echo "no coverage data at $exec_file, so the gate below would verify nothing" >&2; exit 1; }
+          echo "coverage data: $exec_file ($(wc -c < "$exec_file") bytes)"
       - name: Coverage gate
         if: always()
         run: gradle -p android/kotlin :app:jacocoTestCoverageVerification -x testDebugUnitTest
