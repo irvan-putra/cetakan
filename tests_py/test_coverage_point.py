@@ -474,3 +474,30 @@ def test_a_point_is_recorded_without_a_tree_when_none_is_known(
         == 0
     )
     assert "tree" not in json.loads(history.read_text(encoding="utf-8"))["points"][0]
+
+
+def test_a_point_is_recorded_without_a_commit_when_the_environment_names_none(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No --commit and no GITHUB_SHA: the point still lands, it just carries no commit to key on.
+    # The runner's environment sets GITHUB_SHA, so a test that relies on its absence passes on a
+    # laptop and leaves this branch uncovered in CI - which is what happened on the first push of
+    # this file (cetakan #39, run 53089104252: branch 244->246 uncovered, 99% against fail_under).
+    monkeypatch.delenv("GITHUB_RUN_ATTEMPT", raising=False)
+    monkeypatch.delenv("GITHUB_SHA", raising=False)
+    history = tmp_path / "coverage-history.json"
+
+    assert (
+        coverage_point.main(
+            [
+                "--jacoco",
+                str(jacoco_report(tmp_path)),
+                "--history",
+                str(history),
+                "--run-id",
+                "12",
+            ]
+        )
+        == 0
+    )
+    assert "commit" not in json.loads(history.read_text(encoding="utf-8"))["points"][0]
