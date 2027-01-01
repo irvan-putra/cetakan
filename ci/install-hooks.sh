@@ -6,10 +6,9 @@
 #     sh ci/install-hooks.sh
 #
 # It fetches the hook at the pinned full sha, checks its sha256 against the
-# digest the line carries, and installs it only on a match. The names git runs
-# are wrappers around the fetched files: cetakan's hook first, then this
-# repository's own identity guard, ci/pre-push-identity.sh, which every
-# repository carries (patuh's guard copies, synced by tools/sync_push_guard.py).
+# digest the line carries, and installs it only on a match. The names git runs are wrappers: the
+# pre-commit slot is cetakan's fetched hook, and the pre-push slot is the installed identity guard,
+# which this repository does not carry and which sh ci/install-push-guard.sh puts there.
 # On 1 January 2027 a commit carried the agent's address, ci/push.sh printed its
 # refusal and was not used, and a plain `git push` published it, because the
 # identity guard lived in ci/push.sh and the hook did not ask for it. A guard that
