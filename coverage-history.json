@@ -520,6 +520,20 @@
       "lines_total": 2,
       "commit": "e15a602f4937ed8cee22cc5aa7390ac4fd9ac5b4",
       "tree": "df0864ac6e00e79818af54d222fc741120e539a1"
+    },
+    {
+      "run_id": "53077577762-flutter",
+      "run_at": "2027-01-01T02:44:12Z",
+      "statements": 66.66,
+      "statements_covered": 2,
+      "statements_total": 3,
+      "branches": null,
+      "functions": null,
+      "lines": 66.66,
+      "lines_covered": 2,
+      "lines_total": 3,
+      "commit": "9052e6026824a376be361f14edc0c59a784cf93f",
+      "tree": "071c3dab82aca0bce507816fec18ad925dae756c"
     }
   ]
 }
