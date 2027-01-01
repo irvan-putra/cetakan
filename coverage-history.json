@@ -552,6 +552,22 @@
       "tree": "071c3dab82aca0bce507816fec18ad925dae756c"
     },
     {
+      "run_id": "53078748625-kotlin",
+      "run_at": "2027-01-01T02:55:35Z",
+      "statements": 100.0,
+      "statements_covered": 2,
+      "statements_total": 2,
+      "branches": null,
+      "functions": 100.0,
+      "functions_covered": 1,
+      "functions_total": 1,
+      "lines": 100.0,
+      "lines_covered": 1,
+      "lines_total": 1,
+      "commit": "a1c99bb48678528f477f854cb6b4e64698597570",
+      "tree": "6fadb497bb53b5285856941a36dfefebb6eeeb2d"
+    },
+    {
       "run_id": "53078748625-flutter",
       "run_at": "2027-01-01T02:55:37Z",
       "statements": 66.66,
