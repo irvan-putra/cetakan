@@ -1,13 +1,6 @@
 {
   "groups": {
-    "js": [
-      "lint",
-      "fallbacks",
-      "format",
-      "duplication",
-      "types",
-      "coverage"
-    ],
+    "js": ["lint", "fallbacks", "format", "duplication", "types", "coverage"],
     "web": [
       "html",
       "css",
@@ -19,16 +12,8 @@
       "a11y",
       "bombadil"
     ],
-    "python": [
-      "python",
-      "pytest"
-    ],
-    "yaml": [
-      "yaml-lint",
-      "actionlint"
-    ],
-    "secrets": [
-      "secrets"
-    ]
+    "python": ["python", "pytest"],
+    "yaml": ["yaml-lint", "actionlint"],
+    "secrets": ["secrets"]
   }
 }

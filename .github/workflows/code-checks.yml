@@ -172,7 +172,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        check: [html, css, markdown, sources, titles, links, build, a11y, bombadil]
+        check:
+          [html, css, markdown, sources, titles, links, build, a11y, bombadil]
     runs-on: ubuntu-latest
     steps:
       - name: Check out the repository
