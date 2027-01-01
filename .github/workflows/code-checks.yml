@@ -250,7 +250,9 @@ jobs:
           python3 ci/check_coverage_exclusions.py --from-short short-python.json
       - name: The coverage.py adapter's own rules
         if: always()
-        run: python3 ci/test_short_from_coverage_json.py
+        run: |
+          python3 ci/test_short_from_coverage_json.py
+          python3 ci/test_coverage_totals.py
       - name: Record this run's coverage in the repository
         # The python half of this repository's coverage, recorded beside the JavaScript half:
         # one run holds both jobs, so each appender carries its own run id suffix and neither
@@ -269,6 +271,18 @@ jobs:
           sh tools/run.sh python3 ci/coverage_point.py \
             --coverage-json coverage.json --run-id "${GITHUB_RUN_ID}-python" \
             --history coverage-point/point.json
+      - name: Keep this run's coverage slice
+        # The merged report reads both halves. Without this artifact a push that touched python
+        # left the merge holding the JavaScript slice alone, and the merged figure looked complete
+        # while half the code was missing (cetakan, 1 January 2027). if-no-files-found: error, so
+        # a python group that ran and produced no report fails here instead of vanishing quietly.
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-python
+          path: coverage.json
+          if-no-files-found: error
+          retention-days: 1
 
   yaml:
     # yamllint and actionlint were one step, so a red run said "YAML and workflows" and the reader
@@ -320,9 +334,10 @@ jobs:
 
   coverage:
     name: Coverage, merged
-    # changes as well as js: the merge has to know whether a group was skipped or whether one ran
-    # and left nothing, and only the change map can tell it.
-    needs: [changes, js, js_coverage]
+    # changes as well as js and python: the merge has to know whether a group was skipped or
+    # whether one ran and left nothing, and only the change map can tell it. python is in needs so
+    # its slice is uploaded before the download here, not racing it.
+    needs: [changes, js, js_coverage, python]
     # The figure this job records is the only place a red JavaScript run's coverage lands: the
     # js job keeps its slice and records nothing itself. Gating the merge on js succeeding threw
     # that measurement away exactly when it mattered (Irvan, 28 December 2026: a red run should
@@ -348,15 +363,23 @@ jobs:
       - name: Install dev tools
         if: steps.modules.outputs.cache-hit != 'true'
         run: npm ci
-      - name: Download every coverage slice
+      - name: Download the JavaScript slices
         uses: actions/download-artifact@v4
         # A red js job may have uploaded no slice at all; the merge then has nothing to read and
         # says so in its own output instead of failing here.
         continue-on-error: true
         with:
-          pattern: coverage-*
+          name: coverage-js
           path: coverage/tmp
-          merge-multiple: true
+      - name: Download the Python slice
+        # A separate download, not the same pattern as the JavaScript slices: c8 reads every file
+        # in its temp directory as V8 data, and coverage.py's JSON is not that. One directory per
+        # format keeps each half readable by the tool that understands it.
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: coverage-python
+          path: coverage/python
       - name: One report, one gate
         # A push that touches nothing measured leaves every group skipped, so nothing is
         # downloaded and c8 reads an empty directory: it reports 0% against the 100% thresholds
@@ -365,18 +388,29 @@ jobs:
         # failure - that is the difference this branch draws.
         run: |
           set -eu
-          if [ -z "$(ls -A coverage/tmp 2>/dev/null)" ]; then
-            measured=""
-            if [ "${{ needs.changes.outputs.js }}" = "true" ]; then measured="$measured js"; fi
-            if [ "${{ needs.changes.outputs.python }}" = "true" ]; then measured="$measured python"; fi
-            if [ -n "$measured" ]; then
-              echo "a group that should have measured this push left no slice:$measured" >&2
-              exit 1
-            fi
+          # A slice is missing when the group that should have measured this push left nothing.
+          # Each half is checked on its own: the JavaScript slice is c8's temp directory, the
+          # Python slice is coverage.py's JSON. A merged figure that quietly leaves one out is
+          # worse than no merge, because it looks complete (cetakan, 1 January 2027).
+          missing=""
+          if [ "${{ needs.changes.outputs.js }}" = "true" ] && [ -z "$(ls -A coverage/tmp 2>/dev/null)" ]; then missing="$missing js"; fi
+          if [ "${{ needs.changes.outputs.python }}" = "true" ] && [ ! -f coverage/python/coverage.json ]; then missing="$missing python"; fi
+          if [ -n "$missing" ]; then
+            echo "a group that should have measured this push left no slice:$missing" >&2
+            exit 1
+          fi
+          if [ -z "$(ls -A coverage/tmp 2>/dev/null)" ] && [ ! -f coverage/python/coverage.json ]; then
             echo "no group measured anything in this push, so there is no report to gate"
             exit 0
           fi
-          npx c8 report --reporter=text
+          if [ -n "$(ls -A coverage/tmp 2>/dev/null)" ]; then
+            echo "== the JavaScript half =="
+            npx c8 report --reporter=text
+          fi
+          if [ -f coverage/python/coverage.json ]; then
+            echo "== the Python half =="
+            python3 ci/coverage_totals.py coverage/python/coverage.json
+          fi
       - name: Record this run's coverage in the repository
         # The history lives where the work does: each repository with a gate writes its own
         # point in its own run, and patuh reads those public files. One point per run, keyed on
