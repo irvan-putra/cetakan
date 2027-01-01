@@ -141,15 +141,24 @@ def measured(point: Point) -> tuple[str, str, tuple[Any, ...]]:
     return (
         str(point.get("commit") or ""),
         str(point.get("tree") or ""),
-        tuple(point.get(measure) for measure in ("statements", "branches", "functions", "lines")),
+        tuple(
+            point.get(measure)
+            for measure in ("statements", "branches", "functions", "lines")
+        ),
     )
 
 
 def head_tree() -> str | None:
     """The tree of the commit being measured, or None outside a git checkout."""
     try:
-        done = subprocess.run(["git", "rev-parse", "HEAD^{tree}"], cwd=ROOT,
-                              capture_output=True, text=True, check=True, timeout=30)
+        done = subprocess.run(
+            ["git", "rev-parse", "HEAD^{tree}"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        )
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout.strip() or None
@@ -181,9 +190,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--istanbul")
     ap.add_argument("--history", default=DEFAULT)
     ap.add_argument("--run-id", default=os.environ.get("GITHUB_RUN_ID"))
-    ap.add_argument("--commit", default=None, help="the commit this measurement belongs to "
-                    "(default: GITHUB_SHA)")
-    ap.add_argument("--tree", default=None, help="the tree it read (default: git rev-parse HEAD^{tree})")
+    ap.add_argument(
+        "--commit",
+        default=None,
+        help="the commit this measurement belongs to (default: GITHUB_SHA)",
+    )
+    ap.add_argument(
+        "--tree",
+        default=None,
+        help="the tree it read (default: git rev-parse HEAD^{tree})",
+    )
     ap.add_argument("--now", default=None)
     args = ap.parse_args(argv)
 
@@ -230,7 +246,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     tree = args.tree or head_tree()
     if tree:
         point["tree"] = tree
-    added, why = append(doc, point)
+    added, _why = append(doc, point)
     with open(args.history, "w", encoding="utf-8") as f:
         json.dump(doc, f, indent=1)
         f.write("\n")

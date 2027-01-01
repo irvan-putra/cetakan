@@ -143,10 +143,11 @@ def test_append_adds_a_new_run_and_keeps_the_points_in_time_order() -> None:
     doc: dict[str, Any] = {
         "points": [{"run_id": "2", "run_at": "2026-12-26T02:00:00Z"}]
     }
-    assert (
-        coverage_point.append(doc, {"run_id": "1", "run_at": "2026-12-26T01:00:00Z"})
-        is True
+    added, why = coverage_point.append(
+        doc, {"run_id": "1", "run_at": "2026-12-26T01:00:00Z"}
     )
+    assert added is True
+    assert why == ""
     assert [p["run_id"] for p in doc["points"]] == ["1", "2"]
 
 
@@ -154,10 +155,11 @@ def test_append_refuses_a_run_that_is_already_recorded() -> None:
     doc: dict[str, Any] = {
         "points": [{"run_id": "1", "run_at": "2026-12-26T01:00:00Z"}]
     }
-    assert (
-        coverage_point.append(doc, {"run_id": "1", "run_at": "2026-12-26T02:00:00Z"})
-        is False
+    added, why = coverage_point.append(
+        doc, {"run_id": "1", "run_at": "2026-12-26T02:00:00Z"}
     )
+    assert added is False
+    assert why == "this run is already recorded"
     assert len(doc["points"]) == 1
 
 
@@ -382,3 +384,93 @@ def test_running_the_file_as_a_script_exits_clean(
 
     assert stop.value.code == 0
     assert json.loads(history.read_text(encoding="utf-8"))["points"][0]["run_id"] == "4"
+
+
+def test_head_tree_is_none_when_git_cannot_be_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Outside a checkout, or with no git on PATH, the tree is simply unknown: the point is
+    # still recorded, it just cannot be keyed on a tree.
+    def boom(*args: Any, **kwargs: Any) -> Any:
+        raise OSError("git is not installed")
+
+    monkeypatch.setattr(coverage_point.subprocess, "run", boom)
+    assert coverage_point.head_tree() is None
+
+
+def test_append_refuses_a_point_that_measured_what_is_already_recorded() -> None:
+    # Same commit, same tree, same figures, different run id: a record commit that started
+    # another run must not chain, so the second point is refused on the measurement.
+    measured = {
+        "run_id": "1",
+        "run_at": "2026-12-26T01:00:00Z",
+        "commit": "abc123",
+        "tree": "tree456",
+        "statements": 100.0,
+        "branches": 100.0,
+        "functions": 100.0,
+        "lines": 100.0,
+    }
+    other = dict(
+        measured, run_id="0", run_at="2026-12-25T01:00:00Z", commit="zzz", tree="t0"
+    )
+    doc: dict[str, Any] = {"points": [other, dict(measured)]}
+    added, why = coverage_point.append(doc, dict(measured, run_id="2"))
+    assert added is False
+    assert why == "this commit, tree and these figures are already recorded"
+    assert len(doc["points"]) == 2
+
+
+def test_the_commit_and_the_tree_can_be_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A run outside Actions has no GITHUB_SHA and may not be in the checkout being measured,
+    # so both are given rather than read.
+    monkeypatch.delenv("GITHUB_RUN_ATTEMPT", raising=False)
+    monkeypatch.delenv("GITHUB_SHA", raising=False)
+    history = tmp_path / "coverage-history.json"
+
+    assert (
+        coverage_point.main(
+            [
+                "--jacoco",
+                str(jacoco_report(tmp_path)),
+                "--history",
+                str(history),
+                "--run-id",
+                "9",
+                "--commit",
+                "cafe1234",
+                "--tree",
+                "tree5678",
+            ]
+        )
+        == 0
+    )
+    point = json.loads(history.read_text(encoding="utf-8"))["points"][0]
+    assert point["commit"] == "cafe1234"
+    assert point["tree"] == "tree5678"
+
+
+def test_a_point_is_recorded_without_a_tree_when_none_is_known(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No --tree and no git: the point still lands, it just carries no tree to key on.
+    monkeypatch.delenv("GITHUB_RUN_ATTEMPT", raising=False)
+    monkeypatch.setattr(coverage_point, "head_tree", lambda: None)
+    history = tmp_path / "coverage-history.json"
+
+    assert (
+        coverage_point.main(
+            [
+                "--jacoco",
+                str(jacoco_report(tmp_path)),
+                "--history",
+                str(history),
+                "--run-id",
+                "11",
+            ]
+        )
+        == 0
+    )
+    assert "tree" not in json.loads(history.read_text(encoding="utf-8"))["points"][0]
