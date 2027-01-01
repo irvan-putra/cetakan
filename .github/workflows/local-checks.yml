@@ -30,5 +30,8 @@ jobs:
           CHECKS_BASE: ${{ github.event.before }}
           CHECKS_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          . ci/git-identity.sh
+          # The guard is in this tree because this is where it lives, so it is sourced from
+          # here rather than fetched: a job that has to reach the network to learn the identity
+          # is a job that goes red when the CDN does.
+          GIT_IDENTITY_SET=1 . ci/pre-push-identity.sh
           hk run check

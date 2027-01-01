@@ -254,6 +254,9 @@ jobs:
         run: |
           python3 ci/test_short_from_coverage_json.py
           python3 ci/test_coverage_totals.py
+      - name: The identity guard's own rules
+        if: always()
+        run: python3 ci/test_pre_push_identity.py
       - name: Record this run's coverage in the repository
         # The python half of this repository's coverage, recorded beside the JavaScript half:
         # one run holds both jobs, so each appender carries its own run id suffix and neither
