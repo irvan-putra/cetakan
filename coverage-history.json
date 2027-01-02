@@ -936,6 +936,22 @@
       "tree": "c96b2c1a01496eafcc3cbf62143072aad85b4fbf"
     },
     {
+      "run_id": "53240844072-java",
+      "run_at": "2027-01-02T03:17:25Z",
+      "statements": 100.0,
+      "statements_covered": 2,
+      "statements_total": 2,
+      "branches": null,
+      "functions": 100.0,
+      "functions_covered": 1,
+      "functions_total": 1,
+      "lines": 100.0,
+      "lines_covered": 1,
+      "lines_total": 1,
+      "commit": "941ae075e3827984242d417e1438143929d63e49",
+      "tree": "c96b2c1a01496eafcc3cbf62143072aad85b4fbf"
+    },
+    {
       "run_id": "53240844083-js",
       "run_at": "2027-01-02T03:17:35Z",
       "statements": 100.0,
