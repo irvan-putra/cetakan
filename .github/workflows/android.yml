@@ -235,6 +235,20 @@ jobs:
         run: |
           python3 ../../ci/short_from_lcov.py coverage/lcov.info --out short-flutter.json
           python3 ../../ci/check_coverage_exclusions.py --from-short short-flutter.json
+      - name: The flutter slice's ratchet, at the floor it has recorded
+        working-directory: android/flutter
+        # The two Gradle slices fail through jacocoTestCoverageVerification at 1.0, and the
+        # JavaScript half fails through tools/coverage_ratchet.mjs. This slice measured a figure
+        # and failed nothing, so a short number was recorded and nobody was told: the one place
+        # the template disagreed with the rule that every repository fails on a short figure.
+        #
+        # The bar is the best this slice has recorded, not 100 demanded retroactively. A copy of
+        # the template starts with no point at all and has nothing to fall below; the bar only
+        # rises from there. 100 stays a goal on the coverage page, not a red that teaches people
+        # to ignore red.
+        run: |
+          python3 ../../ci/ratchet_from_lcov.py coverage/lcov.info \
+            --history ../../coverage-history.json --slice flutter
       - name: Record this run's coverage in the repository
         # The Flutter half, written the way the two Gradle halves are: measured here, never typed.
         if: always() && github.event_name != 'pull_request'
